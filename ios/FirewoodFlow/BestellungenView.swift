@@ -107,6 +107,8 @@ struct BestellungenView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.ffBackground)
             .navigationTitle("Bestellungen")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -208,6 +210,8 @@ struct BestellungDetailView: View {
                 Text(order.notizen.isEmpty ? "–" : order.notizen)
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.ffBackground)
         .navigationTitle("Bestellung")
     }
 }

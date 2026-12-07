@@ -19,7 +19,8 @@ enum Lagereinheit: String, CaseIterable, Identifiable {
 extension Double {
     func formattedAmount() -> String {
         if self.rounded() == self { return String(Int(self)) }
-        return String(format: "%.2f", self)
+        // Deutsche Schreibweise (Komma) — die App ist durchgängig deutsch
+        return String(format: "%.2f", self).replacingOccurrences(of: ".", with: ",")
     }
 }
 
@@ -104,6 +105,8 @@ struct ProduktView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.ffBackground)
             .navigationTitle("Produkt")
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Suche nach Name")
             .toolbar {
@@ -317,6 +320,8 @@ struct ProduktDetailView: View {
                 LabeledContent("Aktuell", value: "\(wert.formattedAmount()) \(einheit.rawValue)")
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.ffBackground)
         .navigationTitle(produkt.name)
         .toolbar {}
     }

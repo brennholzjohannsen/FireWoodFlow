@@ -47,6 +47,8 @@ struct KategorienView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.ffBackground)
             .navigationTitle("Kategorien")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -148,6 +150,8 @@ struct KategorieDetail: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.ffBackground)
         .navigationTitle(kategorie.name)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {

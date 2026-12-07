@@ -20,6 +20,8 @@ struct BerichteView: View {
                     NavigationLink("Nachbestellvorschläge") { NachbestellBerichtView() }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.ffBackground)
             .navigationTitle("Berichte")
         }
     }
@@ -91,6 +93,8 @@ struct BestandsUebersichtView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.ffBackground)
         .navigationTitle("Bestandsübersicht")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -192,7 +196,7 @@ struct VerkaufMonatsView: View {
                     .chartXAxis {
                         AxisMarks(values: .stride(by: .month)) { _ in
                             AxisGridLine()
-                            AxisValueLabel(format: .dateTime.month(.abbreviated))
+                            AxisValueLabel(format: .dateTime.month(.abbreviated).locale(Locale(identifier: "de_DE")))
                         }
                     }
                     .frame(height: 220)
@@ -206,6 +210,8 @@ struct VerkaufMonatsView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.ffBackground)
         .navigationTitle("Verkauf nach Monat")
     }
 }
@@ -288,6 +294,8 @@ struct UmschlagBerichtView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.ffBackground)
         .navigationTitle("Umschlagshäufigkeit")
     }
 }
@@ -352,6 +360,8 @@ struct NachbestellBerichtView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.ffBackground)
         .navigationTitle("Nachbestellvorschläge")
     }
 }

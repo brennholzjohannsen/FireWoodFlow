@@ -38,6 +38,8 @@ struct EinstellungenView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.ffBackground)
             .navigationTitle("Einstellungen")
         }
     }
