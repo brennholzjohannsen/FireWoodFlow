@@ -247,3 +247,17 @@ FireWoddFlow/
 ## 📝 Lizenz
 
 MIT License - © 2026 BrennholzJohannsen
+
+---
+
+## Native iOS-App (`ios/`)
+
+Neben der Web-App liegt hier die native SwiftUI-App für iPhone/iPad (Xcode 16, SwiftData, iOS 18.5+):
+
+```bash
+open ios/FirewoodFlow.xcodeproj
+```
+
+- **Tabs:** Übersicht (Dashboard mit Bestand/Lieferungen/Kunden), Produkt, Berichte (Bestandsübersicht, Verkauf nach Monat, Umschlagshäufigkeit, Nachbestellvorschläge), Bestellungen, Einstellungen
+- **UI-Tests:** `FirewoodFlowUITests` (Dashboard-Karten, Berichte-Navigation)
+- Build/Test per CLI: `xcodebuild test -scheme FirewoodFlow -destination 'platform=iOS Simulator,name=iPhone 16 Pro'`
