@@ -3279,7 +3279,7 @@ body {
 
 .chart-bars {
     display: flex;
-    align-items: flex-end;
+    align-items: stretch;
     justify-content: space-around;
     height: 200px;
     padding: 10px;
