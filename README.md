@@ -259,5 +259,7 @@ open ios/FirewoodFlow.xcodeproj
 ```
 
 - **Tabs:** Übersicht (Dashboard mit Bestand/Lieferungen/Kunden), Produkt, Berichte (Bestandsübersicht, Verkauf nach Monat, Umschlagshäufigkeit, Nachbestellvorschläge), Bestellungen, Einstellungen
+- **Design (Apple-Restyle, 07.12.26):** warmes Beige + Holz-Akzent, weiße Karten, Status-Chips — Tokens in `FirewoodFlow/Theme.swift` (Light/Dark-adaptiv), deutsche Datums-/Zahlformate inklusive
+- **Demo-Daten:** App mit Launch-Argument `--demo-daten` starten (seedet nur bei leerem Store)
 - **UI-Tests:** `FirewoodFlowUITests` (Dashboard-Karten, Berichte-Navigation)
 - Build/Test per CLI: `xcodebuild test -scheme FirewoodFlow -destination 'platform=iOS Simulator,name=iPhone 16 Pro'`
