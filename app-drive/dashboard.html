@@ -53,6 +53,12 @@
                     <span class="nav-text">Umsatz</span>
                 </a>
                 <a href="#" 
+                   :class="{ active: currentView === 'reports' }" 
+                   @click.prevent="currentView = 'reports'">
+                    <span class="nav-icon">📈</span>
+                    <span class="nav-text">Berichte</span>
+                </a>
+                <a href="#" 
                    :class="{ active: currentView === 'settings' }" 
                    @click.prevent="currentView = 'settings'">
                     <span class="nav-icon">⚙️</span>
@@ -123,6 +129,29 @@
                             </div>
                         </div>
                     </div>
+                </div>
+
+                <!-- KPI-Karten: Bestand & Auslastung (Port aus der nativen App) -->
+                <div class="stats-grid kpi-row">
+                    <div class="stat-card">
+                        <div class="stat-label">Gesamtbestand</div>
+                        <div class="stat-value">{{ formatMenge(bestandsGesamtRM) }} RM</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Offene Lieferungen</div>
+                        <div class="stat-value">{{ offeneLieferungen.length }}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Bestellungen</div>
+                        <div class="stat-value">{{ orders.length }}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Kunden</div>
+                        <div class="stat-value">{{ customers.length }}</div>
+                    </div>
+                </div>
+                <div v-if="nachbestellProdukte.length > 0" class="warn-banner" @click="currentView = 'reports'; reportTab = 'nachbestellen'">
+                    ⚠️ {{ nachbestellProdukte.length }} Produkt{{ nachbestellProdukte.length === 1 ? '' : 'e' }} unter der Warnschwelle — Nachbestellvorschläge ansehen
                 </div>
 
                 <!-- Quick Actions -->
@@ -854,6 +883,121 @@
         </div>
 
         <!-- Settings View -->
+        <!-- REPORTS VIEW -->
+        <div v-if="currentView === 'reports'" class="view-reports">
+            <header class="page-header">
+                <h1>Berichte</h1>
+                <p class="subtitle">Auswertungen zu Bestand und Verkauf</p>
+            </header>
+
+            <div class="report-tabs">
+                <button :class="{ active: reportTab === 'bestand' }" @click="reportTab = 'bestand'">🪵 Bestände</button>
+                <button :class="{ active: reportTab === 'verkauf' }" @click="reportTab = 'verkauf'">📊 Verkauf pro Monat</button>
+                <button :class="{ active: reportTab === 'umschlag' }" @click="reportTab = 'umschlag'">🔄 Umschlag</button>
+                <button :class="{ active: reportTab === 'nachbestellen' }" @click="reportTab = 'nachbestellen'">⚠️ Nachbestellen</button>
+            </div>
+
+            <!-- Bestandsübersicht -->
+            <section v-if="reportTab === 'bestand'" class="report-section">
+                <div class="report-card report-unit-picker">
+                    <label for="reportUnit">Einheit:</label>
+                    <select id="reportUnit" v-model="reportUnit">
+                        <option>RM</option>
+                        <option>FM</option>
+                        <option>SRM</option>
+                    </select>
+                </div>
+                <div v-for="gruppe in bestandsGruppen" :key="gruppe.name" class="report-card">
+                    <h3>{{ gruppe.name }}</h3>
+                    <table class="price-table report-table">
+                        <thead>
+                            <tr>
+                                <th>Produkt</th>
+                                <th style="text-align: right;">Menge</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="p in gruppe.produkte" :key="p.id">
+                                <td>{{ p.name }}</td>
+                                <td style="text-align: right;">
+                                    <template v-if="['FM', 'RM', 'SRM'].includes(p.unit)">
+                                        {{ formatMenge(rmInUnit(mengeInRM(p.quantity, p.unit), reportUnit)) }} {{ reportUnit }}
+                                    </template>
+                                    <template v-else>
+                                        {{ formatMenge(p.quantity) }} {{ p.unit }}
+                                    </template>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="report-summe">Zwischensumme: <strong>{{ formatMenge(rmInUnit(gruppe.summeRM, reportUnit)) }} {{ reportUnit }}</strong></div>
+                </div>
+                <div class="report-card report-total">
+                    Gesamtbestand: <strong>{{ formatMenge(rmInUnit(bestandsGesamtRM, reportUnit)) }} {{ reportUnit }}</strong>
+                </div>
+            </section>
+
+            <!-- Verkauf pro Monat -->
+            <section v-if="reportTab === 'verkauf'" class="report-section">
+                <div class="report-card">
+                    <h3>Verkaufte Menge — letzte 12 Monate (in RM)</h3>
+                    <div class="chart-bars">
+                        <div v-for="(monat, idx) in verkaufMonate" :key="idx" class="chart-bar-container">
+                            <div class="chart-bar" :style="{ height: monat.height + '%' }" :title="monat.label + ': ' + formatMenge(monat.wert) + ' RM'"></div>
+                            <div class="chart-label">{{ monat.label }}</div>
+                            <div class="chart-value">{{ formatMenge(monat.wert) }}</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="report-card report-total">
+                    Summe: <strong>{{ formatMenge(verkauf12MonateRM) }} RM</strong>
+                    <span>· Bestellungen: <strong>{{ verkaufMonate.reduce((s, m) => s + m.count, 0) }}</strong></span>
+                </div>
+            </section>
+
+            <!-- Umschlagshäufigkeit -->
+            <section v-if="reportTab === 'umschlag'" class="report-section">
+                <div v-if="umschlagZeilen.length === 0" class="report-card report-total">
+                    Noch keine Kategorien mit Bestand oder Verkauf.
+                </div>
+                <template v-else>
+                    <div v-for="zeile in umschlagZeilen" :key="zeile.name" class="report-card">
+                        <div class="umschlag-row">
+                            <div>
+                                <div class="umschlag-name">{{ zeile.name }}</div>
+                                <div class="umschlag-details">Verkauft: {{ formatMenge(zeile.verkauftRM) }} RM · Bestand: {{ formatMenge(zeile.bestandRM) }} RM</div>
+                            </div>
+                            <div class="umschlag-quote" :class="{ warn: zeile.quote > 1 }">{{ zeile.quote.toLocaleString('de-DE', { maximumFractionDigits: 1 }) }}×</div>
+                        </div>
+                    </div>
+                    <p class="field-hint">Umschlag = verkaufte Menge ÷ aktueller Bestand (je in RM). Über 1× bedeutet: mehr verkauft als aktuell lagert.</p>
+                </template>
+            </section>
+
+            <!-- Nachbestellvorschläge -->
+            <section v-if="reportTab === 'nachbestellen'" class="report-section">
+                <div class="report-card report-total">
+                    <label for="warnschwelleInput">Warnschwelle (RM):</label>
+                    <input type="number" min="0" id="warnschwelleInput" class="warnschwelle-input" v-model.number="inventorySettings.warnschwelleRM" @change="saveInventorySettings">
+                </div>
+                <div v-if="nachbestellProdukte.length === 0" class="report-card report-ok">
+                    ✅ Alle Bestände liegen oberhalb der Warnschwelle.
+                </div>
+                <template v-else>
+                    <div v-for="p in nachbestellProdukte" :key="p.id" class="report-card">
+                        <div class="umschlag-row">
+                            <div>
+                                <div class="umschlag-name">{{ p.name }}</div>
+                                <div class="umschlag-details">Bestand: {{ formatMenge(p.bestandRM) }} RM<template v-if="p.wood_type || p.woodType"> · {{ p.wood_type || p.woodType }}</template></div>
+                            </div>
+                            <div class="umschlag-quote warn">−{{ formatMenge(p.fehlRM) }} RM</div>
+                        </div>
+                    </div>
+                    <p class="field-hint">Fehlmenge = Warnschwelle − aktueller Bestand. Die Warnschwelle wird mit den Inventar-Einstellungen gespeichert und über Drive synchronisiert.</p>
+                </template>
+            </section>
+        </div>
+
         <div v-if="currentView === 'settings'" class="view-settings">
             <header class="page-header">
                 <h1>Einstellungen</h1>

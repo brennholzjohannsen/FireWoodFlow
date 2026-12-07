@@ -26,6 +26,8 @@ createApp({
     data() {
         return {
             currentView: 'dashboard',
+            reportTab: 'bestand',
+            reportUnit: 'RM',
             action: null,
             
             // User Daten
@@ -48,6 +50,7 @@ createApp({
             
             // Inventar-Einstellungen
             inventorySettings: {
+                warnschwelleRM: 10,
                 woodTypes: ['Buche', 'Eiche', 'Birke', 'Fichte', 'Kiefer', 'Esche', 'Ahorn', 'Gemischt'],
                 productTypes: ['Brennholz', 'Anzündholz'],
                 drynessLevels: [
@@ -1075,7 +1078,117 @@ createApp({
             });
             
             return categoryMap;
-        }
+        },
+
+        // ===== Berichte (Port aus der nativen App) =====
+        bestandsGesamtRM() {
+            return this.products.reduce((sum, p) => sum + this.mengeInRM(p.quantity, p.unit), 0);
+        },
+
+        bestandsGruppen() {
+            const gruppen = {};
+            this.products.forEach(p => {
+                const key = p.wood_type || p.woodType || 'Sonstige';
+                if (!gruppen[key]) gruppen[key] = { name: key, produkte: [], summeRM: 0 };
+                gruppen[key].produkte.push(p);
+                gruppen[key].summeRM += this.mengeInRM(p.quantity, p.unit);
+            });
+            return Object.values(gruppen).sort((a, b) => a.name.localeCompare(b.name));
+        },
+
+        offeneLieferungen() {
+            const heute = new Date();
+            heute.setHours(0, 0, 0, 0);
+            return this.orders.filter(o => {
+                if (!o.deliveryDate && !o.delivery_date) return false;
+                if (o.status && o.status === 'abgeschlossen') return false;
+                const d = new Date(o.deliveryDate || o.delivery_date);
+                return !isNaN(d) && d >= heute;
+            }).sort((a, b) => new Date(a.deliveryDate || a.delivery_date) - new Date(b.deliveryDate || b.delivery_date));
+        },
+
+        verkaufMonate() {
+            const jetzt = new Date();
+            const monate = [];
+            for (let i = 11; i >= 0; i--) {
+                const d = new Date(jetzt.getFullYear(), jetzt.getMonth() - i, 1);
+                monate.push({
+                    key: d.getFullYear() + '-' + d.getMonth(),
+                    label: d.toLocaleDateString('de-DE', { month: 'short' }),
+                    wert: 0,
+                    count: 0
+                });
+            }
+            const index = {};
+            monate.forEach(m => { index[m.key] = m; });
+            this.orders.forEach(order => {
+                if (!order.items) return;
+                const d = new Date(order.deliveryDate || order.delivery_date);
+                if (isNaN(d)) return;
+                const m = index[d.getFullYear() + '-' + d.getMonth()];
+                if (!m) return;
+                order.items.forEach(item => {
+                    m.wert += this.mengeInRM(item.quantity, item.unit);
+                });
+                m.count++;
+            });
+            const max = Math.max(...monate.map(m => m.wert), 1);
+            monate.forEach(m => { m.height = Math.round(m.wert / max * 100); });
+            return monate;
+        },
+
+        verkauf12MonateRM() {
+            return this.verkaufMonate.reduce((s, m) => s + m.wert, 0);
+        },
+
+        umschlagZeilen() {
+            const verkauft = {};
+            this.orders.forEach(order => {
+                (order.items || []).forEach(item => {
+                    const produkt = this.products.find(p => p.id === item.productId);
+                    const holzart = (produkt && (produkt.wood_type || produkt.woodType)) || 'Sonstige';
+                    verkauft[holzart] = (verkauft[holzart] || 0) + this.mengeInRM(item.quantity, item.unit);
+                });
+            });
+            const holzarten = new Set([
+                ...Object.keys(verkauft),
+                ...this.products.map(p => p.wood_type || p.woodType || 'Sonstige')
+            ]);
+            const zeilen = [];
+            holzarten.forEach(holzart => {
+                const bestandRM = this.products
+                    .filter(p => (p.wood_type || p.woodType || 'Sonstige') === holzart)
+                    .reduce((s, p) => s + this.mengeInRM(p.quantity, p.unit), 0);
+                const verkauftRM = verkauft[holzart] || 0;
+                if (bestandRM > 0 || verkauftRM > 0) {
+                    zeilen.push({
+                        name: holzart,
+                        verkauftRM: verkauftRM,
+                        bestandRM: bestandRM,
+                        quote: bestandRM > 0 ? verkauftRM / bestandRM : 0
+                    });
+                }
+            });
+            return zeilen.sort((a, b) => b.verkauftRM - a.verkauftRM);
+        },
+
+        nachbestellProdukte() {
+            const schwelle = parseFloat(this.inventorySettings.warnschwelleRM) || 0;
+            return this.products
+                .map(p => {
+                    const bestandRM = this.mengeInRM(p.quantity, p.unit);
+                    return {
+                        id: p.id,
+                        name: p.name,
+                        wood_type: p.wood_type || p.woodType,
+                        bestandRM: bestandRM,
+                        fehlRM: Math.max(0, schwelle - bestandRM)
+                    };
+                })
+                .filter(p => p.bestandRM < schwelle)
+                .sort((a, b) => a.bestandRM - b.bestandRM);
+        },
+
     },
 
     async mounted() {
@@ -1132,6 +1245,7 @@ createApp({
             if (saved) {
                 const data = JSON.parse(saved);
                 this.inventorySettings = {
+                    warnschwelleRM: (data.warnschwelleRM !== undefined ? data.warnschwelleRM : this.inventorySettings.warnschwelleRM),
                     woodTypes: data.woodTypes || this.inventorySettings.woodTypes,
                     productTypes: data.productTypes || this.inventorySettings.productTypes,
                     drynessLevels: data.drynessLevels || this.inventorySettings.drynessLevels,
@@ -4522,6 +4636,27 @@ createApp({
             if (order.customerPhone) {
                 window.location.href = `tel:${order.customerPhone}`;
             }
+        },
+
+        // ===== Berichte: Helfer (Port aus der nativen App) =====
+        toRMFactor(unit) {
+            const map = { 'FM': 1.42, 'RM': 1, 'SRM': 1 / 1.42 };
+            return map[unit] || null;
+        },
+
+        mengeInRM(menge, unit) {
+            const f = this.toRMFactor(unit);
+            return f ? (parseFloat(menge) || 0) * f : 0;
+        },
+
+        rmInUnit(wertRM, unit) {
+            const f = this.toRMFactor(unit);
+            return f ? wertRM / f : 0;
+        },
+
+        formatMenge(wert) {
+            const gerundet = Math.round(wert * 100) / 100;
+            return gerundet.toLocaleString('de-DE', { maximumFractionDigits: 2 });
         }
     }
 }).mount('#app');

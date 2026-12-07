@@ -4316,3 +4316,142 @@ body {
         min-width: 0;
     }
 }
+
+/* ===== Berichte (Reports) — Port aus der nativen App ===== */
+.kpi-row {
+    margin-bottom: 16px;
+}
+
+.warn-banner {
+    background: #FFF7ED;
+    border: 1px solid var(--warning-color);
+    color: var(--text-dark);
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin-bottom: 16px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.report-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.report-tabs button {
+    padding: 10px 16px;
+    border-radius: 10px;
+    border: 1px solid var(--bg-warm);
+    background: var(--white);
+    color: var(--text-dark);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.report-tabs button.active {
+    background: var(--primary-color);
+    color: var(--white);
+    border-color: var(--primary-color);
+}
+
+.report-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.report-card {
+    background: var(--white);
+    border-radius: 12px;
+    padding: 18px;
+    box-shadow: 0 2px 8px rgba(61, 52, 43, 0.08);
+}
+
+.report-card h3 {
+    margin-bottom: 12px;
+    color: var(--text-dark);
+}
+
+.report-table th {
+    color: var(--text-light);
+    font-weight: 600;
+}
+
+.report-summe {
+    margin-top: 10px;
+    text-align: right;
+    color: var(--text-light);
+}
+
+.report-total {
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.report-ok {
+    color: var(--success-color);
+    font-weight: 600;
+}
+
+.report-unit-picker {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.report-unit-picker select {
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--bg-warm);
+    background: var(--white);
+    color: var(--text-dark);
+}
+
+.warnschwelle-input {
+    width: 100px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--bg-warm);
+}
+
+.umschlag-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+.umschlag-name {
+    font-weight: 700;
+    color: var(--text-dark);
+}
+
+.umschlag-details {
+    font-size: 13px;
+    color: var(--text-light);
+    margin-top: 4px;
+}
+
+.umschlag-quote {
+    font-weight: 700;
+    font-size: 18px;
+    color: var(--text-dark);
+    white-space: nowrap;
+}
+
+.umschlag-quote.warn {
+    color: var(--error-color);
+}
+
+@media (max-width: 768px) {
+    .umschlag-quote {
+        font-size: 16px;
+    }
+}
