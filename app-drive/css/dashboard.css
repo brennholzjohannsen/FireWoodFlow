@@ -4455,3 +4455,253 @@ body {
         font-size: 16px;
     }
 }
+
+/* ===== Reservierungen (Bestellung erfolgt später) ===== */
+
+.stat-card-clickable {
+    cursor: pointer;
+}
+
+.stat-sub {
+    font-size: 0.72em;
+    color: var(--text-light);
+    margin-top: 3px;
+    line-height: 1.35;
+}
+
+.reservation-dashboard-card {
+    background: var(--white);
+    border: 1px solid var(--border-color);
+    border-left: 4px solid var(--primary-color);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    padding: 16px 18px;
+    margin-bottom: 25px;
+}
+
+.reservation-dashboard-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.reservation-dashboard-header h2 {
+    font-size: 1.05em;
+    color: var(--text-dark);
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.btn-link {
+    background: none;
+    border: none;
+    color: var(--primary-color);
+    font-weight: 600;
+    cursor: pointer;
+    padding: 4px 6px;
+    white-space: nowrap;
+}
+
+.btn-link:hover {
+    text-decoration: underline;
+}
+
+.reservation-count-badge {
+    background: var(--primary-color);
+    color: #fff;
+    border-radius: 999px;
+    font-size: 0.78em;
+    padding: 2px 9px;
+    font-weight: 700;
+}
+
+.reservation-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.reservation-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: #FAF7F2;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 10px 14px;
+    flex-wrap: wrap;
+}
+
+.reservation-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+}
+
+.reservation-customer {
+    font-weight: 700;
+    color: var(--text-dark);
+    overflow-wrap: anywhere;
+}
+
+.reservation-product {
+    font-size: 0.88em;
+    color: var(--text-light);
+    overflow-wrap: anywhere;
+}
+
+.reservation-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.btn-mini {
+    border: none;
+    border-radius: 8px;
+    padding: 7px 12px;
+    font-size: 0.82em;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.btn-reserve-convert {
+    background: var(--primary-color);
+    color: #fff;
+}
+
+.btn-reserve-convert:hover {
+    background: var(--primary-dark);
+}
+
+.btn-reserve-release {
+    background: transparent;
+    border: 1px solid var(--border-color);
+    color: var(--text-light);
+}
+
+.btn-reserve-release:hover {
+    border-color: var(--error-color);
+    color: var(--error-color);
+}
+
+.reservations-panel {
+    background: var(--white);
+    border: 1px solid var(--border-color);
+    border-left: 4px solid var(--primary-color);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    padding: 16px 18px;
+    margin-bottom: 20px;
+}
+
+.reservations-panel-header h2 {
+    font-size: 1.05em;
+    color: var(--text-dark);
+    margin: 0 0 4px 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.product-stock-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    min-width: 0;
+}
+
+.reservation-badge {
+    background: #FFF7ED;
+    border: 1px solid var(--warning-color);
+    color: #92400E;
+    font-size: 0.72em;
+    font-weight: 700;
+    border-radius: 999px;
+    padding: 2px 9px;
+    white-space: nowrap;
+}
+
+.product-card-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 10px;
+}
+
+.btn-reserve-mini {
+    background: transparent;
+    border: 1px solid var(--primary-color);
+    color: var(--primary-color);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 0.82em;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.btn-reserve-mini:hover {
+    background: var(--primary-color);
+    color: #fff;
+}
+
+.btn-reserve {
+    background: var(--primary-color);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 10px;
+}
+
+.btn-reserve:hover {
+    background: var(--primary-dark);
+}
+
+.btn-add-reserve {
+    border: 1px solid var(--primary-color);
+    color: var(--primary-color);
+    background: transparent;
+}
+
+.btn-add-reserve:hover {
+    background: var(--primary-color);
+    color: #fff;
+}
+
+.convert-banner {
+    background: #FFF7ED;
+    border: 1px solid var(--warning-color);
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+    font-size: 0.9em;
+    color: var(--text-dark);
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 768px) {
+    .reservation-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .reservation-actions {
+        justify-content: flex-end;
+    }
+
+    .reservation-dashboard-header {
+        flex-wrap: wrap;
+    }
+}

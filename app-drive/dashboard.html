@@ -137,6 +137,11 @@
                         <div class="stat-label">Gesamtbestand</div>
                         <div class="stat-value">{{ formatMenge(bestandsGesamtRM) }} RM</div>
                     </div>
+                    <div class="stat-card stat-card-clickable" @click="currentView = 'orders'" title="Reservierungen verwalten">
+                        <div class="stat-label">🔒 Reserviert</div>
+                        <div class="stat-value">{{ formatMenge(reservierungenGesamtRM) }} RM</div>
+                        <div class="stat-sub">{{ offeneReservierungen.length }} offene Reservierung{{ offeneReservierungen.length === 1 ? '' : 'en' }} — für Bestellungen gesperrt</div>
+                    </div>
                     <div class="stat-card">
                         <div class="stat-label">Offene Lieferungen</div>
                         <div class="stat-value">{{ offeneLieferungen.length }}</div>
@@ -154,6 +159,27 @@
                     ⚠️ {{ nachbestellProdukte.length }} Produkt{{ nachbestellProdukte.length === 1 ? '' : 'e' }} unter der Warnschwelle — Nachbestellvorschläge ansehen
                 </div>
 
+                <!-- Reservierungen (Bestellung erfolgt später) -->
+                <div v-if="offeneReservierungen.length > 0" class="reservation-dashboard-card">
+                    <div class="reservation-dashboard-header">
+                        <h2>🔒 Reservierte Mengen <span class="reservation-count-badge">{{ offeneReservierungen.length }}</span></h2>
+                        <button class="btn-link" @click="currentView = 'orders'">Alle verwalten →</button>
+                    </div>
+                    <div class="reservation-rows">
+                        <div v-for="r in offeneReservierungen" :key="r.id" class="reservation-row">
+                            <div class="reservation-info">
+                                <span class="reservation-customer">{{ r.customerName || 'Ohne Kundenangabe' }}</span>
+                                <span class="reservation-product">{{ r.quantity }} {{ r.unit }} · {{ r.productName }}<template v-if="r.logLength"> ({{ r.logLength }} cm)</template></span>
+                            </div>
+                            <div class="reservation-actions">
+                                <button class="btn-mini btn-reserve-convert" @click="convertReservationToOrder(r)" title="Reservierung in Bestellung umwandeln">→ Bestellung</button>
+                                <button class="btn-mini btn-reserve-release" @click="cancelReservation(r)" title="Reservierung freigeben (Menge wieder verfügbar)">Freigeben</button>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="field-hint">Reservierte Mengen sind im Lager, aber für neue Bestellungen nicht mehr verfügbar.</p>
+                </div>
+
                 <!-- Quick Actions -->
                 <section class="quick-actions">
                     <h2>Schnellaktionen</h2>
@@ -161,6 +187,10 @@
                         <button @click="currentView = 'orders'; showAddOrder = true" class="btn-action">
                             <span class="action-icon">📦</span>
                             <span>Neue Bestellung</span>
+                        </button>
+                        <button @click="openReservationModal()" class="btn-action">
+                            <span class="action-icon">🔒</span>
+                            <span>Reservieren</span>
                         </button>
                         <button @click="showQuickOrderModal = true; loadQuickOrderCustomers()" class="btn-action btn-action-highlight">
                             <span class="action-icon">⚡</span>
@@ -265,9 +295,14 @@
                                 </span>
                                 {{ product.name }}
                             </h3>
-                            <span class="product-stock" :class="{ low: product.quantity < 10 }">
-                                {{ product.quantity.toFixed(1) }} {{ product.unit }}
-                            </span>
+                            <div class="product-stock-wrap">
+                                <span v-if="reservierteMengeFuerProdukt(product.id) > 0" class="reservation-badge">🔒 {{ reservierteMengeFuerProdukt(product.id).toFixed(1) }} {{ product.unit }} reserviert</span>
+                                <span class="product-stock" :class="{ low: verfuegbareMenge(product) < 10 }">
+                                    {{ reservierteMengeFuerProdukt(product.id) > 0
+                                        ? verfuegbareMenge(product).toFixed(1) + ' ' + product.unit + ' verfügbar'
+                                        : product.quantity.toFixed(1) + ' ' + product.unit }}
+                                </span>
+                            </div>
                         </div>
                         <div class="product-details product-details-table">
                             <div class="detail-item detail-row">
@@ -286,6 +321,9 @@
                                 <span class="detail-label">Trocknungsgrad</span>
                                 <span class="detail-value">{{ product.dryness || '—' }}</span>
                             </div>
+                        </div>
+                        <div class="product-card-actions">
+                            <button @click.stop="openAddReservation(product)" class="btn-reserve-mini" title="Menge reservieren (Bestellung erfolgt später)">🔒 Reservieren</button>
                         </div>
                     </div>
                 </div>
@@ -368,9 +406,32 @@
                     <option value="abgeschlossen">✅ Abgeschlossen</option>
                     <option value="storniert">❌ Storniert</option>
                 </select>
+                <button @click="openReservationModal()" class="btn-add btn-add-reserve" title="Produkt reservieren (Bestellung erfolgt später)">
+                    <span>🔒</span> Reservieren
+                </button>
                 <button @click="showAddOrder = true; calculateOrderTotals()" class="btn-add">
                     <span>➕</span> Neue Bestellung
                 </button>
+            </div>
+
+            <!-- Reservierungen (Bestellung erfolgt später) -->
+            <div v-if="offeneReservierungen.length > 0" class="reservations-panel">
+                <div class="reservations-panel-header">
+                    <h2>🔒 Reservierungen <span class="reservation-count-badge">{{ offeneReservierungen.length }}</span></h2>
+                    <p class="field-hint">Reservierte Mengen sind im Lager, aber für neue Bestellungen nicht mehr verfügbar. Beim Umwandeln wird die Bestellung vorausgefüllt.</p>
+                </div>
+                <div class="reservation-rows">
+                    <div v-for="r in offeneReservierungen" :key="r.id" class="reservation-row">
+                        <div class="reservation-info">
+                            <span class="reservation-customer">{{ r.customerName || 'Ohne Kundenangabe' }}</span>
+                            <span class="reservation-product">{{ r.quantity }} {{ r.unit }} · {{ r.productName }}<template v-if="r.logLength"> ({{ r.logLength }} cm)</template></span>
+                        </div>
+                        <div class="reservation-actions">
+                            <button class="btn-mini btn-reserve-convert" @click="convertReservationToOrder(r)" title="Reservierung in Bestellung umwandeln">→ Bestellung</button>
+                            <button class="btn-mini btn-reserve-release" @click="cancelReservation(r)" title="Reservierung freigeben (Menge wieder verfügbar)">Freigeben</button>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- Order List -->
@@ -1651,6 +1712,14 @@
                         <span class="detail-label">Aktueller Lagerbestand</span>
                         <span class="detail-value">{{ detailProduct.quantity.toFixed(1) }} {{ detailProduct.unit }}</span>
                     </div>
+                    <div class="detail-item detail-row" v-if="reservierteMengeFuerProdukt(detailProduct.id) > 0">
+                        <span class="detail-label">Davon reserviert</span>
+                        <span class="detail-value">🔒 {{ reservierteMengeFuerProdukt(detailProduct.id).toFixed(1) }} {{ detailProduct.unit }}</span>
+                    </div>
+                    <div class="detail-item detail-row">
+                        <span class="detail-label">Verfügbar für Bestellungen</span>
+                        <span class="detail-value">{{ verfuegbareMenge(detailProduct).toFixed(1) }} {{ detailProduct.unit }}</span>
+                    </div>
                     <div class="detail-item detail-row">
                         <span class="detail-label">Ursprünglich eingekauft</span>
                         <span class="detail-value">{{ detailProduct.initialQuantity ? detailProduct.initialQuantity.toFixed(1) + ' ' + detailProduct.unit : '—' }}</span>
@@ -1671,6 +1740,27 @@
                         <span class="detail-label">Notizen</span>
                         <span class="detail-value">{{ detailProduct.notes }}</span>
                     </div>
+                </div>
+
+                <!-- Reservierungen dieses Produkts -->
+                <div class="detail-section">
+                    <h3 class="detail-section-title">Reservierungen</h3>
+                    <div v-if="detailReservierungen.length === 0" class="empty-state" style="padding: 8px 0;">
+                        <p>Keine offenen Reservierungen für dieses Produkt.</p>
+                    </div>
+                    <div v-else class="reservation-rows">
+                        <div v-for="r in detailReservierungen" :key="r.id" class="reservation-row">
+                            <div class="reservation-info">
+                                <span class="reservation-customer">{{ r.customerName || 'Ohne Kundenangabe' }}</span>
+                                <span class="reservation-product">{{ r.quantity }} {{ r.unit }}<template v-if="r.logLength"> · {{ r.logLength }} cm</template><template v-if="r.note"> · {{ r.note }}</template></span>
+                            </div>
+                            <div class="reservation-actions">
+                                <button class="btn-mini btn-reserve-convert" @click="convertReservationToOrder(r)">→ Bestellung</button>
+                                <button class="btn-mini btn-reserve-release" @click="cancelReservation(r)">Freigeben</button>
+                            </div>
+                        </div>
+                    </div>
+                    <button @click="openAddReservation(detailProduct)" class="btn-reserve">🔒 Produkt reservieren</button>
                 </div>
 
                 <!-- Verkaufspreise je Scheitlänge -->
@@ -1721,11 +1811,74 @@
             </div>
         </div>
 
+        <!-- Reservation Modal (Reservierung anlegen, Bestellung erfolgt später) -->
+        <div class="modal-overlay" v-if="showAddReservation" @click="showAddReservation = false">
+            <div class="modal-content" @click.stop>
+                <button class="modal-close" @click="showAddReservation = false">&times;</button>
+                <h2>🔒 Produkt reservieren</h2>
+                <p class="field-hint" style="margin-bottom: 14px;">Die reservierte Menge bleibt im Lager, ist aber für neue Bestellungen gesperrt. Die Bestellung erfolgt später — per „→ Bestellung" wird die Reservierung direkt in eine Bestellung überführt.</p>
+                <form @submit.prevent="submitReservation">
+                    <div class="form-group">
+                        <label>Produkt *</label>
+                        <select v-model="newReservation.productId" @change="onReservationProductChange" class="select-input" required>
+                            <option value="" disabled>Produkt wählen...</option>
+                            <option v-for="p in products" :key="p.id" :value="p.id">
+                                {{ p.name }} | {{ p.woodType || '—' }} | {{ p.logLength ? p.logLength + ' cm' : '—' }} — verfügbar: {{ verfuegbareMenge(p).toFixed(1) }} {{ p.unit }}
+                            </option>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Menge *</label>
+                            <input type="number" v-model.number="newReservation.quantity" min="0.01" step="0.01" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Einheit</label>
+                            <select v-model="newReservation.unit" class="select-input">
+                                <option value="FM">FM</option>
+                                <option value="RM">RM</option>
+                                <option value="SRM">SRM</option>
+                            </select>
+                        </div>
+                    </div>
+                    <p class="field-hint" v-if="newReservation.productId" style="margin-top: -8px; margin-bottom: 12px;">Verfügbar: {{ reservationVerfuegbarText }}</p>
+                    <div class="form-group">
+                        <label>Kunde (optional)</label>
+                        <select v-model="newReservation.customerId" class="select-input">
+                            <option value="">— ohne Kundenkontext —</option>
+                            <option v-for="c in customers" :key="c.id" :value="c.id">{{ c.name }}</option>
+                        </select>
+                    </div>
+                    <div class="form-group" v-if="!newReservation.customerId">
+                        <label>Kundenname (optional, Freitext)</label>
+                        <input type="text" v-model="newReservation.customerName" placeholder="z. B. Hof Hansen">
+                    </div>
+                    <div class="form-group">
+                        <label>Scheitlänge (optional)</label>
+                        <select v-model="newReservation.logLength" class="select-input">
+                            <option value="">keine Angabe</option>
+                            <option v-for="len in inventorySettings.logLengths" :key="len" :value="len">{{ len }} cm</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Notiz (optional)</label>
+                        <textarea v-model="newReservation.note" rows="2" placeholder="z. B. Abholung im Herbst, Anzahlung zugesagt"></textarea>
+                    </div>
+                    <button type="submit" class="btn-submit">🔒 Reservierung anlegen</button>
+                </form>
+            </div>
+        </div>
+
         <!-- Add Order Modal -->
         <div class="modal-overlay modal-large" v-if="showAddOrder" @click="showAddOrder = false">
             <div class="modal-content" @click.stop>
                 <button class="modal-close" @click="showAddOrder = false">&times;</button>
                 <h2>Neue Bestellung</h2>
+
+                <!-- Reservierungs-Hinweis -->
+                <div v-if="pendingConvertReservation" class="convert-banner">
+                    🔒 Diese Bestellung löst die Reservierung von <strong>{{ pendingConvertReservation.quantity }} {{ pendingConvertReservation.unit }} {{ pendingConvertReservation.productName }}</strong> ({{ pendingConvertReservation.customerName || 'ohne Kundenangabe' }}) auf.
+                </div>
                 
                 <form @submit.prevent="addOrder">
                     <!-- Kunde auswählen -->
@@ -1757,7 +1910,7 @@
                             <select id="orderProductSelect" class="select-input" style="width: 100%;">
                                 <option value="">Produkt wählen...</option>
                                 <option v-for="p in products" :key="p.id" :value="p.id">
-                                    {{ getStorageLocationName(p.storage_location_index) }}{{ p.name }} | {{ p.woodType }} | {{ p.logLength }} cm (Lager: {{ p.quantity.toFixed(1) }} {{ p.unit }})
+                                    {{ getStorageLocationName(p.storage_location_index) }}{{ p.name }} | {{ p.woodType }} | {{ p.logLength }} cm (Lager: {{ p.quantity.toFixed(1) }} {{ p.unit }}{{ verfuegbarLabel(p) }})
                                 </option>
                             </select>
                             <div class="quantity-unit-row-mobile">
@@ -1927,7 +2080,7 @@
                             <select id="editOrderProductSelect" class="select-input" style="width: 100%;">
                                 <option value="">Produkt wählen...</option>
                                 <option v-for="p in products" :key="p.id" :value="p.id">
-                                    {{ getStorageLocationName(p.storage_location_index) }}{{ p.name }} | {{ p.woodType }} | {{ p.logLength }} cm - {{ formatCurrency(p.price) }}/{{ p.priceUnit || p.unit }} (Lager: {{ p.quantity.toFixed(1) }} {{ p.unit }})
+                                    {{ getStorageLocationName(p.storage_location_index) }}{{ p.name }} | {{ p.woodType }} | {{ p.logLength }} cm - {{ formatCurrency(p.price) }}/{{ p.priceUnit || p.unit }} (Lager: {{ p.quantity.toFixed(1) }} {{ p.unit }}{{ verfuegbarLabel(p) }})
                                 </option>
                             </select>
                             <div class="quantity-unit-row">

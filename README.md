@@ -263,3 +263,17 @@ open ios/FirewoodFlow.xcodeproj
 - **Demo-Daten:** App mit Launch-Argument `--demo-daten` starten (seedet nur bei leerem Store)
 - **UI-Tests:** `FirewoodFlowUITests` (Dashboard-Karten, Berichte-Navigation)
 - Build/Test per CLI: `xcodebuild test -scheme FirewoodFlow -destination 'platform=iOS Simulator,name=iPhone 16 Pro'`
+
+---
+
+## Produkt-Reservierungen (Drive Edition, 10.12.26)
+
+Produkte lassen sich **reservieren**, bevor die Bestellung erfolgt — die reservierte Menge bleibt im Lager, ist aber für neue Bestellungen **gesperrt**:
+
+- **Anlegen:** Über die Schnellaktion „Reservieren" im Dashboard, den „🔒 Reservieren"-Button an jeder Produktkarte (Inventar) bzw. im Produktdetail-Modal. Pflichtfelder: Produkt + Menge; Kunde (bestehend oder Freitext), Scheitlänge und Notiz sind optional. Einheiten (FM/RM/SRM) werden automatisch umgerechnet.
+- **Dashboard:** Neue KPI-Karte „🔒 Reserviert" (Gesamtmenge in RM + Anzahl offener Reservierungen) und eine Liste „Reservierte Mengen" mit Direktaktionen.
+- **Inventar:** Produktkarten zeigen bei Reservierung den **verfügbaren** Bestand statt des Lagerbestands plus Reserviert-Badge; im Produktdetail gibt es Reserviert-/Verfügbar-Zeilen und die offenen Reservierungen des Produkts.
+- **Bestellungen:** Reservierungs-Panel mit den Aktionen **→ Bestellung** (öffnet das Bestell-Modal vorausgefüllt und löst beim Speichern die Reservierung auf) und **Freigeben** (Menge wieder verfügbar).
+- **Bestandsschutz:** Bei Neuer/Bearbeiteter/Schnellbestellung und beim Hinzufügen von Positionen wird geprüft: **verfügbar = Lagerbestand − offene Reservierungen** (in der Produkteinheit umgerechnet). Produkt-Selects zeigen „verfügbar" zusätzlich zum Lagerbestand.
+- **Persistenz/Sync:** Eigene Datendatei `firewoodflow_reservations` (localStorage), Teil des Google-Drive-Snapshots.
+- **E2E-Tests:** `app-drive/tests/test_reservations.py` (Camoufox/Playwright, 52 Checks: Anlegen, Sperrung, Umwandeln, Freigeben, Persistenz, Mobile-Overflow-Sweep). Ausführen: `~/tools/pool-scraper-venv/bin/python3 tests/test_reservations.py` (lokalen Webserver auf Port 8931 aus Repo-Root starten).

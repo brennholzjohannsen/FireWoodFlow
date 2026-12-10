@@ -161,6 +161,20 @@ createApp({
             newOrderItemLogLength: 100,
             editOrderItemLogLength: 100,
             
+            // Reservierungen (Menge blockieren, Bestellung erfolgt später)
+            reservations: [],
+            showAddReservation: false,
+            newReservation: {
+                productId: '',
+                customerId: '',
+                customerName: '',
+                quantity: 1,
+                unit: 'RM',
+                logLength: '',
+                note: ''
+            },
+            pendingConvertReservationId: null,
+            
             // Scheitlängen-Aufteilung
             selectedLogLengthForSplit: '',
             
@@ -1189,6 +1203,41 @@ createApp({
                 .sort((a, b) => a.bestandRM - b.bestandRM);
         },
 
+        // ===== Reservierungen =====
+        offeneReservierungen() {
+            return this.reservations
+                .filter(r => r.status === 'offen')
+                .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        },
+
+        reservierungenGesamtRM() {
+            return this.offeneReservierungen.reduce((sum, r) => sum + this.mengeInRM(r.quantity, r.unit), 0);
+        },
+
+        detailReservierungen() {
+            if (!this.detailProduct) return [];
+            return this.offeneReservierungen.filter(r => r.productId === this.detailProduct.id);
+        },
+
+        pendingConvertReservation() {
+            if (!this.pendingConvertReservationId) return null;
+            return this.reservations.find(r => r.id === this.pendingConvertReservationId) || null;
+        },
+
+        reservationVerfuegbarText() {
+            const p = this.products.find(pp => pp.id === this.newReservation.productId);
+            if (!p) return '';
+            const verfuegbarInUnit = this.rmInUnit(this.mengeInRM(this.verfuegbareMenge(p), p.unit), this.newReservation.unit);
+            return Math.max(0, verfuegbarInUnit).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' ' + this.newReservation.unit;
+        },
+
+    },
+
+    watch: {
+        // Bestell-Modal geschlossen ohne Speichern → ausstehende Reservierungs-Umwandlung verwerfen
+        showAddOrder(val) {
+            if (!val) this.pendingConvertReservationId = null;
+        }
     },
 
     async mounted() {
@@ -1703,6 +1752,11 @@ createApp({
             const savedExpenses = localStorage.getItem('firewoodflow_expenses');
             if (savedExpenses) {
                 this.expenses = JSON.parse(savedExpenses);
+            }
+
+            const savedReservations = localStorage.getItem('firewoodflow_reservations');
+            if (savedReservations) {
+                this.reservations = JSON.parse(savedReservations).map(r => this.normalizeReservation(r));
             }
 
             // Rueckwirkend fehlende Wareneinkaeufe erstellen
@@ -2933,9 +2987,11 @@ createApp({
             // Bestellmenge in Produkteinheit umrechnen für Lagerbestandsprüfung
             const quantityInProductUnit = quantity * toRM[orderUnit] / toRM[product.unit];
             
-            // Lagerbestand prüfen
-            if (product.quantity < quantityInProductUnit) {
-                alert(`❌ Nicht genügend Lagerbestand!\nVerfügbar: ${product.quantity.toFixed(2)} ${product.unit}\nBestellt: ${quantityInProductUnit.toFixed(2)} ${product.unit} (${quantity} ${orderUnit})`);
+            // Verfügbarer Bestand prüfen (Lagerbestand minus offene Reservierungen)
+            const reserviert = this.reservierteMengeFuerProdukt(product.id);
+            const verfuegbar = Math.max(0, (parseFloat(product.quantity) || 0) - reserviert);
+            if (verfuegbar < quantityInProductUnit - 0.0001) {
+                alert(`❌ Nicht genügend verfügbarer Bestand!\nLager: ${product.quantity.toFixed(2)} ${product.unit}\nDavon reserviert: ${reserviert.toFixed(2)} ${product.unit}\nVerfügbar: ${verfuegbar.toFixed(2)} ${product.unit}\nBestellt: ${quantityInProductUnit.toFixed(2)} ${product.unit} (${quantity} ${orderUnit})`);
                 return;
             }
             
@@ -3123,15 +3179,20 @@ createApp({
                     return;
                 }
                 
-                // Lagerbestand prüfen und reduzieren
+                // Verfügbarer Bestand prüfen (Lagerbestand minus offene Reservierungen)
                 for (const item of this.newOrder.items) {
                     const product = this.products.find(p => p.id === item.productId);
                     if (!product) {
                         throw new Error(`Produkt "${item.productName}" nicht gefunden`);
                     }
                     
-                    if (product.quantity < item.quantity) {
-                        alert(`❌ Nicht genügend Lagerbestand für "${product.name}":\nVerfügbar: ${product.quantity} ${product.unit}\nBestellt: ${item.quantity} ${item.unit}`);
+                    const produktFaktor = this.toRMFactor(product.unit) || 1;
+                    const quantityInProductUnit = (parseFloat(item.quantity) || 0) * (this.toRMFactor(item.unit) || 1) / produktFaktor;
+                    const reserviert = this.reservierteMengeFuerProdukt(product.id);
+                    const verfuegbar = Math.max(0, (parseFloat(product.quantity) || 0) - reserviert);
+                    
+                    if (verfuegbar < quantityInProductUnit - 0.0001) {
+                        alert(`❌ Nicht genügend verfügbarer Bestand für "${product.name}":\nLager: ${product.quantity} ${product.unit}\nDavon reserviert: ${reserviert} ${product.unit}\nVerfügbar: ${verfuegbar.toFixed(1)} ${product.unit}\nBestellt: ${item.quantity} ${item.unit}`);
                         return;
                     }
                 }
@@ -3206,6 +3267,18 @@ createApp({
                 this.ordersCount = this.orders.length;
                 this.inventoryCount = this.products.length;
                 this.totalValue = this.calculateTotalValue();
+                
+                // Zugehörige Reservierung als "umgewandelt" markieren
+                if (this.pendingConvertReservationId) {
+                    const res = this.reservations.find(r => r.id === this.pendingConvertReservationId);
+                    if (res && res.status === 'offen') {
+                        res.status = 'umgewandelt';
+                        res.convertedOrderId = order.id;
+                        res.updatedAt = new Date().toISOString();
+                        this.saveReservations();
+                    }
+                    this.pendingConvertReservationId = null;
+                }
                 
                 // Daten in localStorage speichern
                 this.saveProducts();
@@ -3434,8 +3507,10 @@ createApp({
                         const productIndex = this.products.findIndex(p => p.id === item.productId);
                         if (productIndex !== -1) {
                             const quantityInProductUnit = item.quantity * toRM[item.unit] / toRM[this.products[productIndex].unit];
-                            if (this.products[productIndex].quantity < quantityInProductUnit) {
-                                alert(`❌ Nicht genügend Lagerbestand für "${this.products[productIndex].name}"`);
+                            const reserviert = this.reservierteMengeFuerProdukt(this.products[productIndex].id);
+                            const verfuegbar = Math.max(0, this.products[productIndex].quantity - reserviert);
+                            if (verfuegbar < quantityInProductUnit - 0.0001) {
+                                alert(`❌ Nicht genügend verfügbarer Bestand für "${this.products[productIndex].name}":\nLager: ${this.products[productIndex].quantity} ${this.products[productIndex].unit}\nDavon reserviert: ${reserviert} ${this.products[productIndex].unit}\nVerfügbar: ${verfuegbar.toFixed(1)} ${this.products[productIndex].unit}`);
                                 return;
                             }
                             this.products[productIndex].quantity = Math.round((this.products[productIndex].quantity - quantityInProductUnit) * 10) / 10;
@@ -3552,6 +3627,199 @@ createApp({
         saveOrders() {
             localStorage.setItem('firewoodflow_orders', JSON.stringify(this.orders));
             scheduleDriveSync();
+        },
+
+        // ========== RESERVIERUNGEN (Menge blockieren, Bestellung erfolgt später) ==========
+
+        normalizeReservation(r) {
+            return {
+                id: r.id || crypto.randomUUID(),
+                productId: r.productId || r.product_id || '',
+                productName: r.productName || r.product_name || '',
+                woodType: r.woodType || r.wood_type || '',
+                logLength: r.logLength ?? r.log_length ?? null,
+                productUnit: r.productUnit || r.product_unit || 'RM',
+                customerId: r.customerId || r.customer_id || '',
+                customerName: r.customerName || r.customer_name || '',
+                quantity: parseFloat(r.quantity) || 0,
+                unit: r.unit || 'RM',
+                note: r.note || '',
+                status: r.status || 'offen',
+                convertedOrderId: r.convertedOrderId || r.converted_order_id || null,
+                createdAt: r.createdAt || r.created_at || new Date().toISOString(),
+                updatedAt: r.updatedAt || r.updated_at || new Date().toISOString()
+            };
+        },
+
+        saveReservations() {
+            localStorage.setItem('firewoodflow_reservations', JSON.stringify(this.reservations));
+            scheduleDriveSync();
+        },
+
+        // Reservierte Menge eines Produkts (nur offene) in Produkteinheit
+        reservierteMengeFuerProdukt(productId) {
+            const product = this.products.find(p => p.id === productId);
+            if (!product) return 0;
+            const produktFaktor = this.toRMFactor(product.unit) || 1;
+            return Math.round(this.reservations
+                .filter(r => r.status === 'offen' && r.productId === productId)
+                .reduce((sum, r) => sum + (this.mengeInRM(r.quantity, r.unit) / produktFaktor), 0) * 100) / 100;
+        },
+
+        // Verfügbar = Lagerbestand minus offene Reservierungen (in Produkteinheit)
+        verfuegbareMenge(product) {
+            return Math.max(0, Math.round(((parseFloat(product.quantity) || 0) - this.reservierteMengeFuerProdukt(product.id)) * 100) / 100);
+        },
+
+        // Anhang für Produkt-Selects: ", verfügbar: 8,5 RM" (nur wenn reserviert)
+        verfuegbarLabel(product) {
+            const reserviert = this.reservierteMengeFuerProdukt(product.id);
+            if (reserviert <= 0) return '';
+            return ', verfügbar: ' + this.verfuegbareMenge(product).toFixed(1) + ' ' + product.unit;
+        },
+
+        resetReservationForm() {
+            this.newReservation = {
+                productId: '',
+                customerId: '',
+                customerName: '',
+                quantity: 1,
+                unit: 'RM',
+                logLength: '',
+                note: ''
+            };
+        },
+
+        openReservationModal() {
+            this.resetReservationForm();
+            this.showAddReservation = true;
+        },
+
+        openAddReservation(product) {
+            this.resetReservationForm();
+            if (product) {
+                this.newReservation.productId = product.id;
+                this.newReservation.unit = product.unit || 'RM';
+                this.newReservation.logLength = product.logLength || '';
+            }
+            this.showAddReservation = true;
+        },
+
+        onReservationProductChange() {
+            const product = this.products.find(p => p.id === this.newReservation.productId);
+            if (product) {
+                this.newReservation.unit = product.unit || 'RM';
+                this.newReservation.logLength = product.logLength || '';
+            }
+        },
+
+        async submitReservation() {
+            const product = this.products.find(p => p.id === this.newReservation.productId);
+            if (!product) {
+                alert('Bitte wähle ein Produkt aus.');
+                return;
+            }
+            
+            const menge = parseFloat(this.newReservation.quantity);
+            if (!menge || menge <= 0) {
+                alert('Bitte gib eine Menge größer als 0 ein.');
+                return;
+            }
+            
+            // Menge in Produkteinheit umrechnen und gegen verfügbaren Bestand prüfen
+            const mengeInProduktEinheit = this.mengeInRM(menge, this.newReservation.unit) / (this.toRMFactor(product.unit) || 1);
+            const verfuegbar = this.verfuegbareMenge(product);
+            if (mengeInProduktEinheit > verfuegbar + 0.0001) {
+                alert(`❌ Nicht genügend verfügbarer Bestand für "${product.name}":\nLager: ${product.quantity} ${product.unit}\nDavon reserviert: ${this.reservierteMengeFuerProdukt(product.id)} ${product.unit}\nVerfügbar: ${verfuegbar} ${product.unit}`);
+                return;
+            }
+            
+            const customer = this.newReservation.customerId
+                ? this.customers.find(c => c.id === this.newReservation.customerId)
+                : null;
+            
+            const reservation = {
+                id: crypto.randomUUID(),
+                productId: product.id,
+                productName: product.name,
+                woodType: product.woodType || product.wood_type || '',
+                logLength: this.newReservation.logLength || product.logLength || null,
+                productUnit: product.unit || 'RM',
+                customerId: customer ? customer.id : '',
+                customerName: customer ? customer.name : (this.newReservation.customerName || '').trim(),
+                quantity: menge,
+                unit: this.newReservation.unit,
+                note: (this.newReservation.note || '').trim(),
+                status: 'offen',
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+            };
+            
+            this.reservations.push(reservation);
+            this.saveReservations();
+            this.showAddReservation = false;
+            this.resetReservationForm();
+            alert('✓ Reservierung angelegt. Die reservierte Menge ist für neue Bestellungen gesperrt.');
+        },
+
+        async cancelReservation(reservation) {
+            const name = reservation.customerName || 'ohne Kundenangabe';
+            if (!confirm(`Reservierung für "${reservation.productName}" (${reservation.quantity} ${reservation.unit}, ${name}) freigeben?\nDie Menge wird wieder für neue Bestellungen verfügbar.`)) return;
+            
+            const index = this.reservations.findIndex(r => r.id === reservation.id);
+            if (index !== -1) {
+                this.reservations[index].status = 'storniert';
+                this.reservations[index].updatedAt = new Date().toISOString();
+                this.saveReservations();
+                alert('✓ Reservierung freigegeben.');
+            }
+        },
+
+        // Reservierung in eine Bestellung überführen: Bestell-Modal vorausfüllen
+        convertReservationToOrder(reservation) {
+            const product = this.products.find(p => p.id === reservation.productId);
+            if (!product) {
+                alert('Das reservierte Produkt existiert nicht mehr im Inventar.');
+                return;
+            }
+            
+            const customer = reservation.customerId
+                ? this.customers.find(c => c.id === reservation.customerId)
+                : null;
+            const pricePerUnit = this.getProductPrice(product, reservation.unit, reservation.logLength);
+            const itemTotal = reservation.quantity * (parseFloat(pricePerUnit) || 0);
+            const deliveryCosts = customer ? (parseFloat(customer.deliveryCosts) || 0) : 0;
+            
+            this.newOrder = {
+                customerId: customer ? customer.id : '',
+                customerName: customer ? customer.name : (reservation.customerName || ''),
+                customerAddress: customer ? (customer.address || '') : '',
+                deliveryAddress: customer ? (customer.address || '') : '',
+                items: [{
+                    id: crypto.randomUUID(),
+                    productId: product.id,
+                    productName: product.name,
+                    woodType: product.woodType || product.wood_type || '',
+                    logLength: reservation.logLength || product.logLength || null,
+                    quantity: reservation.quantity,
+                    unit: reservation.unit,
+                    pricePerUnit: pricePerUnit,
+                    total: itemTotal
+                }],
+                subtotal: itemTotal,
+                deliveryCosts: deliveryCosts,
+                total: itemTotal + deliveryCosts,
+                paymentMethod: 'bar',
+                paymentStatus: 'offen',
+                deliveryDate: '',
+                deliveryTime: '',
+                status: 'neu',
+                notes: reservation.note ? ('Reservierung: ' + reservation.note) : ''
+            };
+            
+            this.pendingConvertReservationId = reservation.id;
+            this.showAddOrder = true;
+            this.calculateOrderTotals();
         },
 
         // ========== QUICK ORDER (SCHNELLBESTELLUNG) ==========
@@ -3791,9 +4059,11 @@ createApp({
                 const productIndex = this.products.findIndex(p => p.id === item.productId);
                 if (productIndex !== -1) {
                     const quantityInProductUnit = (parseFloat(item.quantity) || 0) * toRM[item.unit] / toRM[this.products[productIndex].unit];
+                    const reserviert = this.reservierteMengeFuerProdukt(this.products[productIndex].id);
+                    const verfuegbar = Math.max(0, this.products[productIndex].quantity - reserviert);
                     
-                    if (this.products[productIndex].quantity < quantityInProductUnit) {
-                        alert(`❌ Nicht genügend Lagerbestand für "${this.products[productIndex].name}"`);
+                    if (verfuegbar < quantityInProductUnit - 0.0001) {
+                        alert(`❌ Nicht genügend verfügbarer Bestand für "${this.products[productIndex].name}":\nLager: ${this.products[productIndex].quantity} ${this.products[productIndex].unit}\nDavon reserviert: ${reserviert} ${this.products[productIndex].unit}\nVerfügbar: ${verfuegbar.toFixed(1)} ${this.products[productIndex].unit}`);
                         return;
                     }
                     
