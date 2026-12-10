@@ -4705,3 +4705,79 @@ body {
         flex-wrap: wrap;
     }
 }
+
+/* ===== Übersicht mobil kompakt (Hochkant) ===== */
+
+@media (max-width: 768px) {
+    /* Auftrags-Karte kompakt */
+    .next-order-card {
+        padding: 10px 14px;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .next-order-card .stat-icon {
+        font-size: 1.4em;
+    }
+
+    .next-order-card .no-orders {
+        padding: 0;
+        text-align: left;
+    }
+
+    .next-order-card .no-orders-title {
+        font-size: 0.95em;
+        margin-bottom: 1px;
+    }
+
+    .next-order-card .no-orders-subtitle {
+        font-size: 0.78em;
+    }
+
+    /* Schnellaktionen kompakt */
+    .quick-actions {
+        margin-bottom: 18px;
+    }
+
+    .quick-actions h2 {
+        font-size: 1.05em;
+        margin-bottom: 8px;
+    }
+
+    /* Grid erzwingen: customer-insights.css definiert .action-buttons ebenfalls
+       (display:flex, mobil column) und lädt nach dashboard.css — 2 Selektoren
+       schlagen es unabhängig von der Ladeordnung. */
+    .quick-actions .action-buttons {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        flex-direction: row;
+    }
+
+    .action-buttons .btn-action {
+        min-height: 0;
+        padding: 10px 8px;
+        gap: 4px;
+        font-size: 0.85em;
+    }
+
+    .action-buttons .action-icon {
+        font-size: 1.4em;
+        margin-bottom: 0;
+    }
+
+    /* KPI-Karten 2-spaltig */
+    .kpi-row {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .kpi-row .stat-card {
+        padding: 12px 14px;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+    }
+
+    .kpi-row .stat-sub {
+        overflow-wrap: anywhere;
+    }
+}

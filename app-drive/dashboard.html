@@ -131,6 +131,29 @@
                     </div>
                 </div>
 
+                <!-- Quick Actions -->
+                <section class="quick-actions">
+                    <h2>Schnellaktionen</h2>
+                    <div class="action-buttons">
+                        <button @click="currentView = 'orders'; showAddOrder = true" class="btn-action">
+                            <span class="action-icon">📦</span>
+                            <span>Neue Bestellung</span>
+                        </button>
+                        <button @click="openReservationModal()" class="btn-action">
+                            <span class="action-icon">🔒</span>
+                            <span>Reservieren</span>
+                        </button>
+                        <button @click="currentView = 'customers'; action = 'add'" class="btn-action">
+                            <span class="action-icon">👤</span>
+                            <span>Neuer Kunde</span>
+                        </button>
+                        <button @click="currentView = 'inventory'; action = 'add'" class="btn-action">
+                            <span class="action-icon">🪵</span>
+                            <span>Neues Produkt</span>
+                        </button>
+                    </div>
+                </section>
+
                 <!-- KPI-Karten: Bestand & Auslastung (Port aus der nativen App) -->
                 <div class="stats-grid kpi-row">
                     <div class="stat-card">
@@ -151,10 +174,6 @@
                         <div class="stat-value">{{ customers.length }}</div>
                     </div>
                 </div>
-                <div v-if="nachbestellProdukte.length > 0" class="warn-banner" @click="currentView = 'reports'; reportTab = 'nachbestellen'">
-                    ⚠️ {{ nachbestellProdukte.length }} Produkt{{ nachbestellProdukte.length === 1 ? '' : 'e' }} unter der Warnschwelle — Nachbestellvorschläge ansehen
-                </div>
-
                 <!-- Reservierungen (Bestellung erfolgt später) -->
                 <div v-if="offeneReservierungen.length > 0" class="reservation-dashboard-card">
                     <div class="reservation-dashboard-header">
@@ -175,33 +194,6 @@
                     </div>
                     <p class="field-hint">Reservierte Mengen sind im Lager, aber für neue Bestellungen nicht mehr verfügbar.</p>
                 </div>
-
-                <!-- Quick Actions -->
-                <section class="quick-actions">
-                    <h2>Schnellaktionen</h2>
-                    <div class="action-buttons">
-                        <button @click="currentView = 'orders'; showAddOrder = true" class="btn-action">
-                            <span class="action-icon">📦</span>
-                            <span>Neue Bestellung</span>
-                        </button>
-                        <button @click="openReservationModal()" class="btn-action">
-                            <span class="action-icon">🔒</span>
-                            <span>Reservieren</span>
-                        </button>
-                        <button @click="showQuickOrderModal = true; loadQuickOrderCustomers()" class="btn-action btn-action-highlight">
-                            <span class="action-icon">⚡</span>
-                            <span>Schnellbestellung</span>
-                        </button>
-                        <button @click="currentView = 'customers'; action = 'add'" class="btn-action">
-                            <span class="action-icon">👤</span>
-                            <span>Neuer Kunde</span>
-                        </button>
-                        <button @click="currentView = 'inventory'; action = 'add'" class="btn-action">
-                            <span class="action-icon">🪵</span>
-                            <span>Neues Produkt</span>
-                        </button>
-                    </div>
-                </section>
 
                 <!-- Quick Navigation -->
                 <section class="quick-nav">
@@ -404,6 +396,9 @@
                 </select>
                 <button @click="openReservationModal()" class="btn-add btn-add-reserve" title="Produkt reservieren (Bestellung erfolgt später)">
                     <span>🔒</span> Reservieren
+                </button>
+                <button @click="showQuickOrderModal = true; loadQuickOrderCustomers()" class="btn-add" title="Letzte Bestellung eines Kunden als Vorlage übernehmen">
+                    <span>⚡</span> Schnellbestellung
                 </button>
                 <button @click="showAddOrder = true; calculateOrderTotals()" class="btn-add">
                     <span>➕</span> Neue Bestellung
