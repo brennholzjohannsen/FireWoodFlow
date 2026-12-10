@@ -301,25 +301,6 @@ createApp({
             return pendingOrders[0];
         },
 
-        todayOrdersList() {
-            // Alle Aufträge für heute zurückgeben
-            const today = new Date().toISOString().split('T')[0];
-            
-            const todaysOrders = this.orders.filter(o => {
-                const status = o.status || '';
-                return o.deliveryDate === today && status !== 'abgeschlossen' && status !== 'storniert';
-            });
-
-            // Nach Uhrzeit sortieren
-            todaysOrders.sort((a, b) => {
-                const timeA = a.deliveryTime || '00:00';
-                const timeB = b.deliveryTime || '00:00';
-                return timeA.localeCompare(timeB);
-            });
-
-            return todaysOrders;
-        },
-
         // Delivery Planning Computed
         weekDays() {
             // Array der 7 Tage der aktuellen Woche
@@ -1108,17 +1089,6 @@ createApp({
                 gruppen[key].summeRM += this.mengeInRM(p.quantity, p.unit);
             });
             return Object.values(gruppen).sort((a, b) => a.name.localeCompare(b.name));
-        },
-
-        offeneLieferungen() {
-            const heute = new Date();
-            heute.setHours(0, 0, 0, 0);
-            return this.orders.filter(o => {
-                if (!o.deliveryDate && !o.delivery_date) return false;
-                if (o.status && o.status === 'abgeschlossen') return false;
-                const d = new Date(o.deliveryDate || o.delivery_date);
-                return !isNaN(d) && d >= heute;
-            }).sort((a, b) => new Date(a.deliveryDate || a.delivery_date) - new Date(b.deliveryDate || b.delivery_date));
         },
 
         verkaufMonate() {
