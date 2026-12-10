@@ -156,7 +156,7 @@
 
                 <!-- KPI-Karten: Bestand & Auslastung (Port aus der nativen App) -->
                 <div class="stats-grid kpi-row">
-                    <div class="stat-card">
+                    <div class="stat-card stat-card-clickable" @click="currentView = 'inventory'" title="Inventar ansehen">
                         <div class="stat-label">Gesamtbestand</div>
                         <div class="stat-value">{{ formatMenge(bestandsGesamtRM) }} RM</div>
                     </div>
@@ -165,11 +165,12 @@
                         <div class="stat-value">{{ formatMenge(reservierungenGesamtRM) }} RM</div>
                         <div class="stat-sub">{{ offeneReservierungen.length }} offene Reservierung{{ offeneReservierungen.length === 1 ? '' : 'en' }} — für Bestellungen gesperrt</div>
                     </div>
-                    <div class="stat-card">
+                    <div class="stat-card stat-card-clickable" @click="currentView = 'orders'" title="Alle Bestellungen ansehen">
                         <div class="stat-label">Bestellungen</div>
                         <div class="stat-value">{{ orders.length }}</div>
+                        <div class="stat-sub">gesamt (inkl. abgeschlossen & storniert)</div>
                     </div>
-                    <div class="stat-card">
+                    <div class="stat-card stat-card-clickable" @click="currentView = 'customers'" title="Kunden ansehen">
                         <div class="stat-label">Kunden</div>
                         <div class="stat-value">{{ customers.length }}</div>
                     </div>
