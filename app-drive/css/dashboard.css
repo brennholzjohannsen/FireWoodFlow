@@ -1707,6 +1707,17 @@ body {
     font-size: 0.9em;
 }
 
+.split-primary-hint {
+    color: var(--text-light);
+    font-size: 0.85em;
+    font-weight: 400;
+}
+
+.split-primary-input {
+    background: #f1f1ee;
+    cursor: default;
+}
+
 .btn-remove-split {
     width: 32px;
     height: 32px;

@@ -39,6 +39,26 @@ function emptyOrder() {
     };
 }
 
+function emptyNewProduct() {
+    return {
+        name: '',
+        productType: 'Brennholz',
+        quantity: 0,
+        unit: 'FM',
+        woodType: '',
+        logLength: 100,
+        dryness: 'frisch',
+        price: 0,
+        totalPrice: 0,
+        priceInputMode: 'unit',
+        quantitySplits: {},
+        priceLengths: {},
+        storageLocationIndex: '',
+        purchaseDate: new Date().toISOString().split('T')[0],
+        notes: ''
+    };
+}
+
 const CustomerOrderPreferences = {
     props: ['customer', 'logLengths'],
     template: '#customer-order-preferences'
@@ -92,23 +112,7 @@ createApp({
             showAddProduct: false,
             showEditProduct: false,
             editingProduct: null,
-            newProduct: {
-                name: '',
-                productType: 'Brennholz',
-                quantity: 0,
-                unit: 'FM',
-                woodType: '',
-                logLength: 100,
-                dryness: 'frisch',
-                price: 0,
-                totalPrice: 0,
-                priceInputMode: 'unit',
-                quantitySplits: {},
-                priceLengths: {}, // { 25: { srm: 0, rm: 0 }, 33: { srm: 0, rm: 0 }, ... }
-                storageLocationIndex: '',
-                purchaseDate: new Date().toISOString().split('T')[0],
-                notes: ''
-            },
+            newProduct: emptyNewProduct(),
             
         detailProduct: null,
         showProductDetails: false,
@@ -1208,6 +1212,16 @@ createApp({
     },
 
     watch: {
+        // Restmenge der Haupt-Scheitlänge beim Anlegen automatisch aktualisieren
+        'newProduct.quantity'() {
+            if (this.showAddProduct) this.syncNewProductSplits();
+        },
+        'newProduct.logLength'(newLength, oldLength) {
+            if (!this.showAddProduct || newLength === '' || newLength == null) return;
+            const splits = this.newProduct.quantitySplits || {};
+            if (oldLength && splits[oldLength]) delete splits[oldLength];
+            this.syncNewProductSplits();
+        },
         // Bestell-Modal geschlossen ohne Speichern → ausstehende Reservierungs-Umwandlung verwerfen
         showAddOrder(val) {
             if (val) {
@@ -1627,6 +1641,7 @@ createApp({
                 this.newProduct.priceLengths[length] = { srm: '', rm: '' };
             });
             this.showAddProduct = true;
+            this.syncNewProductSplits();
         },
 
         // Wird aufgerufen wenn SRM-Preis geändert wird (beim neuen Produkt)
@@ -2326,6 +2341,43 @@ createApp({
             return distance;
         },
 
+        // Einkaufspreis aus dem Formular: bei Gesamtpreis auf die Einkaufsmenge umrechnen
+        productPriceFromForm(product, isEditing = false) {
+            const storedPrice = parseFloat(product.price) || 0;
+            if (product.priceInputMode !== 'total') return storedPrice;
+            const quantity = parseFloat(product.quantity) || 0;
+            // Beim Bearbeiten bezieht sich der Gesamtpreis auf die ursprünglich eingekaufte Menge,
+            // nicht auf den aktuellen (durch Verkäufe eventuell reduzierten) Lagerbestand.
+            const purchaseQuantity = isEditing
+                ? (parseFloat(product.initialQuantity ?? product.initial_quantity) || quantity)
+                : quantity;
+            const total = parseFloat(product.totalPrice);
+            if (!Number.isFinite(total) || purchaseQuantity <= 0) return storedPrice;
+            return Math.round((total / purchaseQuantity) * 100) / 100;
+        },
+
+        // Haupt-Scheitlänge aufnehmen und ihre Menge als Restmenge berechnen
+        syncNewProductSplits() {
+            const product = this.newProduct;
+            if (!product || product.logLength === '' || product.logLength == null) return;
+            if (!product.quantitySplits) product.quantitySplits = {};
+            const splits = product.quantitySplits;
+            const primary = String(product.logLength);
+            const total = parseFloat(product.quantity) || 0;
+            let assigned = 0;
+            Object.keys(splits).forEach(length => {
+                if (length !== primary) {
+                    assigned += parseFloat(splits[length]?.quantity) || 0;
+                }
+            });
+            const remaining = Math.max(0, Math.round((total - assigned) * 100) / 100);
+            if (splits[primary]) {
+                splits[primary].quantity = remaining;
+            } else {
+                splits[primary] = { quantity: remaining };
+            }
+        },
+
         // Produkt Methoden
         async addProduct() {
             try {
@@ -2340,6 +2392,9 @@ createApp({
                     return;
                 }
 
+                this.syncNewProductSplits();
+                const purchasePrice = this.productPriceFromForm(this.newProduct);
+
                 // Produkt erstellen
                 const product = {
                     name: this.newProduct.name.trim(),
@@ -2349,14 +2404,14 @@ createApp({
                     wood_type: this.newProduct.woodType,
                     log_length: parseInt(this.newProduct.logLength) || 25,
                     dryness: this.newProduct.dryness,
-                    price: parseFloat(this.newProduct.price) || 0,
+                    price: purchasePrice,
                     price_lengths: this.newProduct.priceLengths || {},
                     storage_location_index: this.newProduct.storageLocationIndex !== undefined ? this.newProduct.storageLocationIndex : null,
                     purchase_date: this.newProduct.purchaseDate || new Date().toISOString().split('T')[0],
                     notes: (this.newProduct.notes || '').trim(),
                     // Neue Felder
                     product_type: this.newProduct.productType || 'Brennholz',
-                    purchase_price: parseFloat(this.newProduct.purchasePrice) || 0,
+                    purchase_price: purchasePrice,
                     price_input_mode: this.newProduct.priceInputMode || 'unit',
                     quantity_splits: this.newProduct.quantitySplits || {}
                 };
@@ -2380,21 +2435,9 @@ createApp({
                 this.saveProducts();
                 scheduleDriveSync();
                 
-                // Formular zurücksetzen
+                // Formular vollständig zurücksetzen
                 this.showAddProduct = false;
-                this.newProduct = {
-                    name: '',
-                    quantity: 0,
-                    unit: 'RM',
-                    woodType: '',
-                    logLength: 25,
-                    dryness: 'lufttrocken',
-                    price: 0,
-                    priceLengths: {},
-                    storageLocationIndex: '',
-                    purchaseDate: new Date().toISOString().split('T')[0],
-                    notes: ''
-                };
+                this.newProduct = emptyNewProduct();
                 
                 alert('✓ Produkt erfolgreich gespeichert!');
             } catch (error) {
@@ -2477,6 +2520,11 @@ createApp({
                 }
             }
             
+            // Gesamtpreis für die Anzeige aus dem gespeicherten Einkaufspreis rekonstruieren
+            const purchaseQuantity = parseFloat(product.initial_quantity ?? product.initialQuantity ?? product.quantity) || 0;
+            const storedPrice = parseFloat(product.price) || 0;
+            const editPriceInputMode = product.price_input_mode || product.priceInputMode || 'unit';
+
             // Produkt zum Bearbeiten laden - ALLES auf einmal um Vue Reaktivität korrekt zu triggeren
             this.editingProduct = { 
                 ...product,
@@ -2486,8 +2534,9 @@ createApp({
                 quantitySplits: quantitySplits,  // ← Bereits vollständig initialisiert
                 // Felder aus Datenbank-Schema mappingen
                 productType: product.product_type || 'Brennholz',
-                purchasePrice: product.purchase_price || 0,
-                priceInputMode: product.price_input_mode || 'unit'
+                purchasePrice: storedPrice,
+                priceInputMode: editPriceInputMode,
+                totalPrice: Math.round(storedPrice * purchaseQuantity * 100) / 100
             };
             
             this.showEditProduct = true;
@@ -2511,6 +2560,8 @@ createApp({
                 // Index des Produkts finden
                 const index = this.products.findIndex(p => p.id === this.editingProduct.id);
                 
+                const editPurchasePrice = this.productPriceFromForm(this.editingProduct, true);
+
                 if (index !== -1) {
                 // Aktualisiertes Produkt vorbereiten
                 const updatedProductData = {
@@ -2520,14 +2571,14 @@ createApp({
                     wood_type: this.editingProduct.woodType,
                     log_length: parseInt(this.editingProduct.logLength) || 25,
                     dryness: this.editingProduct.dryness,
-                    price: parseFloat(this.editingProduct.price) || 0,
+                    price: editPurchasePrice,
                     price_lengths: this.editingProduct.priceLengths || {},
                     storage_location_index: this.editingProduct.storageLocationIndex !== undefined ? this.editingProduct.storageLocationIndex : null,
                     purchase_date: this.editingProduct.purchaseDate || this.editingProduct.purchase_date || new Date().toISOString().split('T')[0],
                     notes: (this.editingProduct.notes || '').trim(),
                     // Neue Felder
                     product_type: this.editingProduct.productType || 'Brennholz',
-                    purchase_price: parseFloat(this.editingProduct.purchasePrice) || 0,
+                    purchase_price: editPurchasePrice,
                     price_input_mode: this.editingProduct.priceInputMode || 'unit',
                     quantity_splits: this.editingProduct.quantitySplits || {}
                 };
@@ -2601,9 +2652,11 @@ createApp({
         
         // Scheitlängen-Aufteilung Methoden (NEU)
         addQuantitySplit(length) {
-            if (!length || this.newProduct.quantitySplits[length]) return;
+            if (!length) return;
+            this.syncNewProductSplits();
+            if (this.newProduct.quantitySplits[length]) return;
             
-            // Neue Scheitlänge mit 0 Menge hinzufügen
+            // Zusätzliche Scheitlänge mit 0 Menge hinzufügen
             this.newProduct.quantitySplits[length] = {
                 quantity: 0
             };
@@ -2612,12 +2665,17 @@ createApp({
         },
         
         removeQuantitySplit(length) {
+            if (String(length) === String(this.newProduct.logLength)) {
+                alert('Die Haupt-Scheitlänge kann nicht entfernt werden. Ändere stattdessen die Scheitlänge oben.');
+                return;
+            }
             if (Object.keys(this.newProduct.quantitySplits).length <= 1) {
                 alert('Mindestens eine Scheitlänge muss vorhanden sein.');
                 return;
             }
             
             delete this.newProduct.quantitySplits[length];
+            this.syncNewProductSplits();
             console.log('Scheitlänge entfernt:', length, 'cm');
         },
         
