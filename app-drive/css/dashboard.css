@@ -688,9 +688,71 @@ body {
     background: var(--warning-color);
 }
 
-.customer-since {
-    color: var(--text-light);
-    font-size: 0.8em;
+.view-customers .customer-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+}
+
+.view-customers .customer-card {
+    min-width: 0;
+    padding: 3px 10px;
+}
+
+.view-customers .customer-header {
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.view-customers .customer-header h3 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 1rem;
+}
+
+.view-customers .customer-action-toggle {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 0 10px;
+    font-size: 0.9rem;
+}
+
+.view-customers .customer-actions {
+    flex-wrap: wrap;
+    margin-top: 4px;
+    padding: 6px 0;
+}
+
+.view-customers .customer-actions .btn-edit {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding: 0 8px;
+    font-size: 0.9rem;
+}
+
+.customer-contact-panel {
+    display: grid;
+    gap: 8px;
+    padding: 6px 0 10px;
+    overflow-wrap: anywhere;
+}
+
+.customer-contact-address {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.customer-contact-address span {
+    white-space: pre-line;
+}
+
+.customer-delete-button {
+    display: block;
+    width: 100%;
+    margin-top: 12px;
 }
 
 .product-details,

@@ -349,31 +349,22 @@
                     <div v-for="customer in filteredCustomers" :key="customer.id" class="customer-card">
                         <div class="customer-header">
                             <h3>{{ customer.name }}</h3>
-                            <span class="customer-since">Seit {{ formatDate(customer.createdAt) }}</span>
+                            <button type="button" class="btn-edit customer-action-toggle" :aria-expanded="expandedCustomerId === customer.id"
+                                @click="toggleCustomerActions(customer.id)">Aktion <span aria-hidden="true">{{ expandedCustomerId === customer.id ? '▴' : '▾' }}</span></button>
                         </div>
-                        <div class="customer-details">
-                            <div class="detail-item">
-                                <span class="detail-label">📍</span>
-                                <span class="detail-value">{{ customer.address || 'Keine Adresse' }}</span>
-                            </div>
-                            <div class="detail-item">
-                                <span class="detail-label">📞</span>
-                                <span class="detail-value">{{ customer.phone || 'Kein Telefon' }}</span>
-                            </div>
-                            <div class="detail-item">
-                                <span class="detail-label">✉️</span>
-                                <span class="detail-value">{{ customer.email || 'Keine E-Mail' }}</span>
-                            </div>
-                            <div v-if="customer.deliveryCosts > 0" class="detail-item delivery-costs-display">
-                                <span class="detail-label">🚚</span>
-                                <span class="detail-value price">{{ formatCurrency(customer.deliveryCosts) }} Lieferkosten</span>
-                            </div>
+                        <div v-if="expandedCustomerId === customer.id" class="customer-actions">
+                            <button type="button" @click="editCustomer(customer)" class="btn-edit">Bearbeiten</button>
+                            <button type="button" @click="showCustomerDetails(customer)" class="btn-edit">Details</button>
+                            <button type="button" @click="showCustomerContact = !showCustomerContact" class="btn-edit" :aria-expanded="showCustomerContact">Kontakt</button>
                         </div>
-                        <div class="customer-actions">
-                            <button @click="editCustomer(customer)" class="btn-edit">Bearbeiten</button>
-                            <button @click="showDeliveryCost(customer)" class="btn-action-cost">🚚 Kosten</button>
-                            <button @click="showCustomerDetails(customer)" class="btn-action-details">📊 Details</button>
-                            <button @click="deleteCustomer(customer)" class="btn-delete">Löschen</button>
+                        <div v-if="expandedCustomerId === customer.id && showCustomerContact" class="customer-contact-panel">
+                            <div class="customer-contact-address">
+                                <span>📍 {{ customer.address || 'Keine Anschrift hinterlegt' }}</span>
+                                <a v-if="customer.address?.trim()" :href="getGoogleMapsLink(customer.address.trim())"
+                                   target="_blank" rel="noopener noreferrer" class="btn-maps-small">🗺️ Maps</a>
+                            </div>
+                            <div>📞 <a v-if="customer.phone?.trim()" :href="'tel:' + customer.phone.trim()">{{ customer.phone }}</a><span v-else>Keine Telefonnummer hinterlegt</span></div>
+                            <div v-if="customer.email?.trim()">✉️ <a :href="'mailto:' + customer.email.trim()">{{ customer.email }}</a></div>
                         </div>
                     </div>
                 </div>
@@ -448,7 +439,8 @@
                     
                     <div class="order-customer">
                         <strong>👤 {{ order.customerName }}</strong>
-                        <p>📍 {{ order.deliveryAddress }}</p>
+                        <p v-if="isPickup(order)">🪵 Selbstabholung<span v-if="order.storageLocationIndex != null && storageLocations[order.storageLocationIndex]?.name"> · {{ storageLocations[order.storageLocationIndex].name }}</span></p>
+                        <p v-else>📍 {{ order.deliveryAddress }}</p>
                     </div>
 
                     <div class="order-items">
@@ -464,7 +456,7 @@
                             <span>Zwischensumme:</span>
                             <span>{{ formatCurrency(order.subtotal) }}</span>
                         </div>
-                        <div class="total-row">
+                        <div v-if="!isPickup(order)" class="total-row">
                             <span>Lieferkosten:</span>
                             <span>{{ formatCurrency(order.deliveryCosts) }}</span>
                         </div>
@@ -483,7 +475,7 @@
                         </div>
                     </div>
 
-                    <button @click="openOrderInMaps(order)" class="btn-maps" v-if="order.deliveryAddress && order.deliveryAddress.trim()">
+                    <button @click="openOrderInMaps(order)" class="btn-maps" v-if="!isPickup(order) && order.deliveryAddress && order.deliveryAddress.trim()">
                         🗺️ Route mit Google Maps
                     </button>
 
@@ -1895,8 +1887,15 @@
                         <p class="field-hint" v-if="!newOrder.customerId">⚠️ Bitte wähle einen Kunden aus oder lege einen neuen Kunden an</p>
                     </div>
 
-                    <!-- Lieferadresse -->
                     <div class="form-group">
+                        <label for="newOrderFulfillment">Bestellart</label>
+                        <select id="newOrderFulfillment" v-model="newOrder.fulfillmentMethod" @change="calculateOrderTotals()" class="select-input">
+                            <option value="delivery">Lieferung</option>
+                            <option value="pickup">Selbstabholung</option>
+                        </select>
+                    </div>
+                    <!-- Lieferadresse -->
+                    <div v-if="!isPickup(newOrder)" class="form-group">
                         <label>Lieferadresse *</label>
                         <textarea v-model="newOrder.deliveryAddress" required rows="2" placeholder="Straße, PLZ Ort"></textarea>
                         <p class="field-hint">Wird vom Kunden übernommen, kann aber angepasst werden</p>
@@ -1946,7 +1945,7 @@
                     </div>
 
                     <!-- Lieferkosten -->
-                    <div class="form-group">
+                    <div v-if="!isPickup(newOrder)" class="form-group">
                         <label>Lieferkosten (€)</label>
                         <div class="input-group-inline">
                             <input type="number" step="0.01" v-model.number="newOrder.deliveryCosts" @change="calculateOrderTotals()" placeholder="0.00" min="0" style="flex: 1;">
@@ -1979,7 +1978,7 @@
                     <!-- Lieferdatum & Zeit -->
                     <div class="form-row">
                         <div class="form-group">
-                            <label>Lieferdatum</label>
+                            <label>{{ isPickup(newOrder) ? 'Abholdatum' : 'Lieferdatum' }}</label>
                             <div class="input-with-calendar">
                                 <input type="date" v-model="newOrder.deliveryDate" class="date-input" style="flex: 1;">
                                 <button type="button" @click="openInCalendar('date')" class="btn-calendar" title="In Kalender öffnen">
@@ -1988,7 +1987,7 @@
                             </div>
                         </div>
                         <div class="form-group">
-                            <label>Lieferzeit (Uhrzeit)</label>
+                            <label>{{ isPickup(newOrder) ? 'Abholzeit' : 'Lieferzeit' }} (Uhrzeit)</label>
                             <input type="time" v-model="newOrder.deliveryTime" class="date-input">
                         </div>
                     </div>
@@ -2031,7 +2030,7 @@
                             <span>Zwischensumme:</span>
                             <span>{{ formatCurrency(newOrder.subtotal) }}</span>
                         </div>
-                        <div class="summary-row">
+                        <div v-if="!isPickup(newOrder)" class="summary-row">
                             <span>Lieferkosten:</span>
                             <span>{{ formatCurrency(newOrder.deliveryCosts) }}</span>
                         </div>
@@ -2066,8 +2065,15 @@
                         </select>
                     </div>
 
-                    <!-- Lieferadresse -->
                     <div class="form-group">
+                        <label for="editOrderFulfillment">Bestellart</label>
+                        <select id="editOrderFulfillment" v-model="editingOrder.fulfillmentMethod" @change="calculateOrderTotals()" class="select-input">
+                            <option value="delivery">Lieferung</option>
+                            <option value="pickup">Selbstabholung</option>
+                        </select>
+                    </div>
+                    <!-- Lieferadresse -->
+                    <div v-if="!isPickup(editingOrder)" class="form-group">
                         <label>Lieferadresse *</label>
                         <textarea v-model="editingOrder.deliveryAddress" required rows="2"></textarea>
                     </div>
@@ -2123,7 +2129,7 @@
                     </div>
 
                     <!-- Lieferkosten -->
-                    <div class="form-group">
+                    <div v-if="!isPickup(editingOrder)" class="form-group">
                         <label>Lieferkosten (€)</label>
                         <input type="number" step="0.01" v-model.number="editingOrder.deliveryCosts" @change="calculateOrderTotals()" min="0">
                     </div>
@@ -2151,7 +2157,7 @@
                     <!-- Lieferdatum & Zeit -->
                     <div class="form-row">
                         <div class="form-group">
-                            <label>Lieferdatum</label>
+                            <label>{{ isPickup(editingOrder) ? 'Abholdatum' : 'Lieferdatum' }}</label>
                             <div class="input-with-calendar">
                                 <input type="date" v-model="editingOrder.deliveryDate" class="date-input" style="flex: 1;">
                                 <button type="button" @click="openInCalendar('date')" class="btn-calendar" title="In Kalender öffnen">
@@ -2160,7 +2166,7 @@
                             </div>
                         </div>
                         <div class="form-group">
-                            <label>Lieferzeit (Uhrzeit)</label>
+                            <label>{{ isPickup(editingOrder) ? 'Abholzeit' : 'Lieferzeit' }} (Uhrzeit)</label>
                             <input type="time" v-model="editingOrder.deliveryTime" class="date-input">
                         </div>
                     </div>
@@ -2203,7 +2209,7 @@
                             <span>Zwischensumme:</span>
                             <span>{{ formatCurrency(editingOrder.subtotal) }}</span>
                         </div>
-                        <div class="summary-row">
+                        <div v-if="!isPickup(editingOrder)" class="summary-row">
                             <span>Lieferkosten:</span>
                             <span>{{ formatCurrency(editingOrder.deliveryCosts) }}</span>
                         </div>
@@ -2369,8 +2375,9 @@
                     </div>
 
                     <div class="form-group">
-                        <label>Lieferkosten (€)</label>
-                        <input type="number" step="0.01" v-model.number="editingCustomer.deliveryCosts" placeholder="0.00" min="0">
+                        <label for="editCustomerDeliveryCosts">Lieferkosten (€)</label>
+                        <input id="editCustomerDeliveryCosts" type="number" step="0.01" v-model.number="editingCustomer.deliveryCosts" placeholder="0.00" min="0">
+                        <button type="button" class="btn-edit" @click="showDeliveryCost(editingCustomer)">Lieferkosten berechnen</button>
                         <p class="field-hint">Kann berechnet oder manuell angepasst werden</p>
                     </div>
 
@@ -2384,6 +2391,7 @@
                     </div>
 
                     <button type="submit" class="btn-submit">Änderungen speichern</button>
+                    <button type="button" class="btn-delete customer-delete-button" @click="deleteCustomer(editingCustomer)">Kunde löschen</button>
                 </form>
             </div>
         </div>
@@ -2804,8 +2812,15 @@
                         </button>
                     </div>
                     
-                    <!-- Lieferadresse -->
                     <div class="form-group">
+                        <label for="quickOrderFulfillment">Bestellart</label>
+                        <select id="quickOrderFulfillment" v-model="quickOrderData.fulfillmentMethod" @change="calculateQuickOrderTotals()" class="select-input">
+                            <option value="delivery">Lieferung</option>
+                            <option value="pickup">Selbstabholung</option>
+                        </select>
+                    </div>
+                    <!-- Lieferadresse -->
+                    <div v-if="!isPickup(quickOrderData)" class="form-group">
                         <label>Lieferadresse *</label>
                         <textarea v-model="quickOrderData.deliveryAddress" rows="2" placeholder="Straße, PLZ Ort"></textarea>
                     </div>
@@ -2813,11 +2828,11 @@
                     <!-- Lieferdatum & Zeit -->
                     <div class="form-row">
                         <div class="form-group">
-                            <label>Lieferdatum *</label>
+                            <label>{{ isPickup(quickOrderData) ? 'Abholdatum *' : 'Lieferdatum *' }}</label>
                             <input type="date" v-model="quickOrderData.deliveryDate" required>
                         </div>
                         <div class="form-group">
-                            <label>Lieferzeit</label>
+                            <label>{{ isPickup(quickOrderData) ? 'Abholzeit' : 'Lieferzeit' }}</label>
                             <input type="time" v-model="quickOrderData.deliveryTime">
                         </div>
                     </div>
@@ -2851,7 +2866,7 @@
                             <span>Zwischensumme:</span>
                             <span>{{ formatCurrency(quickOrderData.subtotal) }}</span>
                         </div>
-                        <div class="total-row">
+                        <div v-if="!isPickup(quickOrderData)" class="total-row">
                             <span>Lieferkosten:</span>
                             <input type="number" v-model.number="quickOrderData.deliveryCosts" @input="calculateQuickOrderTotals()" step="0.01" min="0" class="delivery-cost-input" style="width: 100px; text-align: right;">
                         </div>

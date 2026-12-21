@@ -121,7 +121,9 @@ def customer_preferences(browser):
         expect(modal).to_have_count(0)
 
         nav(page, 'Kunden')
-        page.locator('.customer-card', has_text='Rabattkunde').get_by_role('button', name='Bearbeiten').click()
+        customer_card = page.locator('.customer-card', has_text='Rabattkunde')
+        customer_card.get_by_role('button', name='Aktion').click()
+        customer_card.get_by_role('button', name='Bearbeiten').click()
         expect(modal.get_by_label('Standard-Scheitlänge')).to_have_value('33')
         expect(modal.get_by_label('Rabattbetrag')).to_have_value('10')
         expect(modal.get_by_label('Rabattart')).to_have_value('per_srm')

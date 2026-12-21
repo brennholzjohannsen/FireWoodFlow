@@ -32,6 +32,7 @@ function emptyCustomer() {
 function emptyOrder() {
     return {
         customerId: '', customerName: '', customerAddress: '', deliveryAddress: '', items: [],
+        fulfillmentMethod: 'delivery',
         subtotal: 0, deliveryCosts: 0, discount: 0, discountPerSrm: 0, total: 0,
         paymentMethod: 'bar', paymentStatus: 'offen', deliveryDate: '', deliveryTime: '',
         status: 'neu', notes: '', storageLocationIndex: ''
@@ -113,6 +114,8 @@ createApp({
         showProductDetails: false,
         customerCount: 0,
             customers: [],
+            expandedCustomerId: null,
+            showCustomerContact: false,
             showAddCustomer: false,
             showAddCustomerFromOrder: false,
             showEditCustomer: false,
@@ -264,8 +267,12 @@ createApp({
         },
 
         deliveryFromAddress() {
-            // Wenn Holzlagerplatz eingetragen ist, verwende diesen, sonst Firmenadresse
-            return this.storageLocation.trim() || this.companyAddress;
+            const preferred = this.validStorageLocationIndex(this.selectedCustomer?.preferredStorageLocationIndex);
+            const fallback = this.defaultOrderStorageLocation();
+            return this.storageLocations[preferred]?.address?.trim()
+                || this.storageLocations[fallback]?.address?.trim()
+                || this.companyAddress?.trim()
+                || '';
         },
 
         deliveryCost() {
@@ -307,7 +314,7 @@ createApp({
                 date.setDate(date.getDate() + i);
                 
                 const dateStr = date.toISOString().split('T')[0];
-                const dayOrders = this.orders.filter(o => o.deliveryDate === dateStr);
+                const dayOrders = this.orders.filter(o => !this.isPickup(o) && o.deliveryDate === dateStr);
                 
                 days.push({
                     date: dateStr,
@@ -322,7 +329,7 @@ createApp({
 
         selectedDayOrders() {
             if (!this.selectedDay) return [];
-            return this.orders.filter(o => o.deliveryDate === this.selectedDay);
+            return this.orders.filter(o => !this.isPickup(o) && o.deliveryDate === this.selectedDay);
         },
 
         // Revenue Dashboard Computed
@@ -1875,12 +1882,20 @@ createApp({
             });
         },
 
+        orderAppointmentAddress(order) {
+            return this.isPickup(order)
+                ? (this.storageLocations[order.storageLocationIndex]?.address || '')
+                : (order.deliveryAddress || '');
+        },
+
         openInCalendar(mode) {
             // Google Calendar URL öffnen - funktioniert für neue und bearbeitete Bestellungen
             const order = this.showEditOrder ? this.editingOrder : this.newOrder;
+            const pickup = this.isPickup(order);
+            const appointmentAddress = this.orderAppointmentAddress(order);
             
             if (!order.deliveryDate) {
-                alert('Bitte wähle zuerst ein Lieferdatum.');
+                alert('Bitte wähle zuerst einen Termin.');
                 return;
             }
 
@@ -1888,11 +1903,10 @@ createApp({
             const baseUrl = 'https://calendar.google.com/calendar/render?action=TEMPLATE';
             
             // Titel der Veranstaltung
-            let title = encodeURIComponent('🚚 Lieferung - FireWoodFlow');
-            if (order.customerName || (this.customers && this.customers.find(c => c.id === order.customerId))) {
-                const customerName = order.customerName || this.customers.find(c => c.id === order.customerId).name;
-                title = encodeURIComponent(`🚚 Lieferung an ${customerName}`);
-            }
+            const customerName = order.customerName || this.customers.find(c => c.id === order.customerId)?.name;
+            const title = encodeURIComponent(pickup
+                ? `🪵 Selbstabholung${customerName ? ` – ${customerName}` : ' – FireWoodFlow'}`
+                : (customerName ? `🚚 Lieferung an ${customerName}` : '🚚 Lieferung - FireWoodFlow'));
 
             // Datum formatieren (YYYYMMDD oder YYYYMMDDTHHMMSSZ)
             const datePart = order.deliveryDate.replace(/-/g, '');
@@ -1917,8 +1931,8 @@ createApp({
                 const customerName = order.customerName || this.customers.find(c => c.id === order.customerId).name;
                 description += encodeURIComponent(`Kunde: ${customerName}\n`);
             }
-            if (order.deliveryAddress) {
-                description += encodeURIComponent(`Lieferadresse: ${order.deliveryAddress}\n`);
+            if (appointmentAddress) {
+                description += encodeURIComponent(`${pickup ? 'Abholort' : 'Lieferadresse'}: ${appointmentAddress}\n`);
             }
             if (order.items && order.items.length > 0) {
                 description += encodeURIComponent('\nBestellung:\n');
@@ -1930,11 +1944,7 @@ createApp({
                 description += encodeURIComponent(`\nGesamtsumme: €${order.total.toFixed(2)}`);
             }
 
-            // Standort (Lieferadresse)
-            let location = '';
-            if (order.deliveryAddress) {
-                location = `&location=${encodeURIComponent(order.deliveryAddress)}`;
-            }
+            const location = appointmentAddress ? `&location=${encodeURIComponent(appointmentAddress)}` : '';
 
             // URL zusammenbauen
             let calendarUrl = `${baseUrl}&text=${title}&${datesParam}&details=${description}${location}`;
@@ -1946,9 +1956,11 @@ createApp({
         // iCal/ICS Export - Funktioniert immer, keine OAuth nötig
         exportOrderAsIcs() {
             const order = this.showEditOrder ? this.editingOrder : this.newOrder;
+            const pickup = this.isPickup(order);
+            const appointmentAddress = this.orderAppointmentAddress(order);
             
             if (!order.deliveryDate) {
-                alert('Bitte wähle zuerst ein Lieferdatum.');
+                alert('Bitte wähle zuerst einen Termin.');
                 return;
             }
 
@@ -1983,8 +1995,8 @@ createApp({
             // Beschreibung zusammenbauen
             let description = 'FireWoodFlow Bestellung\\n';
             description += `Kunde: ${customerName}\\n`;
-            if (order.deliveryAddress) {
-                description += `Lieferadresse: ${order.deliveryAddress}\\n`;
+            if (appointmentAddress) {
+                description += `${pickup ? 'Abholort' : 'Lieferadresse'}: ${appointmentAddress}\\n`;
             }
             if (order.items && order.items.length > 0) {
                 description += '\\nBestellung:\\n';
@@ -1996,11 +2008,7 @@ createApp({
                 description += `\\nGesamtsumme: €${order.total.toFixed(2)}`;
             }
 
-            // LOCATION für Google Maps
-            let location = '';
-            if (order.deliveryAddress) {
-                location = `LOCATION:${order.deliveryAddress}\\n`;
-            }
+            const location = appointmentAddress ? `LOCATION:${appointmentAddress}` : '';
 
             // iCal Content
             const icsContent = [
@@ -2016,7 +2024,7 @@ createApp({
                 `DTSTAMP:${now}`,
                 `DTSTART:${dtStart}`,
                 `DTEND:${dtEnd}`,
-                `SUMMARY:🚚 Lieferung an ${customerName}`,
+                `SUMMARY:${pickup ? '🪵 Selbstabholung –' : '🚚 Lieferung an'} ${customerName}`,
                 location,
                 `DESCRIPTION:${description}`,
                 'URL:https://firewoodflow.de',
@@ -2144,20 +2152,10 @@ createApp({
                     this.distanceResult.distance * this.costPerKm
                 );
 
-                // Speichere beim Kunden: Lieferkosten + tatsächliche Distanz
-                const index = this.customers.findIndex(c => c.id === this.selectedCustomer.id);
-                if (index !== -1) {
-                    const updatedCustomers = [...this.customers];
-                    updatedCustomers[index].deliveryCosts = calculatedCost;
-                    updatedCustomers[index].actualDistanceKm = this.distanceResult.distance;
-                    updatedCustomers[index].distanceCalculatedAt = new Date().toISOString();
-                    this.customers = updatedCustomers;
-                    
-                    console.log('Lieferkosten gespeichert:', calculatedCost, 'für', this.selectedCustomer.name);
-                    console.log('Distanz gespeichert:', this.distanceResult.distance.toFixed(1), 'km');
-                    alert(`✓ Lieferkosten gespeichert: ${this.formatCurrency(calculatedCost)} (${this.distanceResult.distance.toFixed(1)} km)`);
-                    
-                    // Modal schließen
+                if (this.showEditCustomer && this.editingCustomer?.id === this.selectedCustomer.id) {
+                    this.editingCustomer.deliveryCosts = calculatedCost;
+                    this.editingCustomer.actualDistanceKm = this.distanceResult.distance;
+                    this.editingCustomer.distanceCalculatedAt = new Date().toISOString();
                     this.showDeliveryModal = false;
                 }
             } catch (error) {
@@ -2825,6 +2823,8 @@ createApp({
                         ...this.customers[index],
                         ...updatedCustomerData,
                         deliveryCosts: this.editingCustomer.deliveryCosts || 0,
+                        actualDistanceKm: this.editingCustomer.actualDistanceKm,
+                        distanceCalculatedAt: this.editingCustomer.distanceCalculatedAt,
                         updatedAt: new Date().toISOString()
                     };
 
@@ -2855,10 +2855,20 @@ createApp({
             }
         },
 
+        toggleCustomerActions(customerId) {
+            this.expandedCustomerId = this.expandedCustomerId === customerId ? null : customerId;
+            this.showCustomerContact = false;
+        },
+
         async deleteCustomer(customer) {
             if (confirm('Möchtest du "' + customer.name + '" wirklich löschen?')) {
                 // Drive Edition: Lokal löschen
                 this.customers = this.customers.filter(c => c.id !== customer.id);
+                if (this.expandedCustomerId === customer.id) this.toggleCustomerActions(customer.id);
+                if (this.editingCustomer?.id === customer.id) {
+                    this.showEditCustomer = false;
+                    this.editingCustomer = null;
+                }
                 this.customerCount = this.customers.length;
                 this.saveCustomers();
                 scheduleDriveSync();
@@ -2892,12 +2902,25 @@ createApp({
             order.discountPerSrm = discountType === 'per_srm' ? discountAmount : 0;
         },
 
+        isPickup(order) {
+            return order.fulfillmentMethod === 'pickup';
+        },
+
+        fulfillmentFields(order) {
+            const pickup = this.isPickup(order);
+            return {
+                fulfillmentMethod: pickup ? 'pickup' : 'delivery',
+                deliveryAddress: pickup ? '' : (order.deliveryAddress || '').trim(),
+                deliveryCosts: pickup ? 0 : (Number(order.deliveryCosts) || 0)
+            };
+        },
+
         calculateDiscountedTotal(order, subtotal) {
             if (order.discountPerSrm > 0) {
                 const volumeRM = order.items.reduce((sum, item) => sum + this.mengeInRM(item.quantity, item.unit), 0);
                 order.discount = Math.round(this.rmInUnit(volumeRM, 'SRM') * order.discountPerSrm * 100) / 100;
             }
-            return Math.max(0, subtotal + (Number(order.deliveryCosts) || 0) - (Number(order.discount) || 0));
+            return Math.max(0, subtotal + this.fulfillmentFields(order).deliveryCosts - (Number(order.discount) || 0));
         },
 
         setOrderDiscountManually(order) {
@@ -3173,7 +3196,8 @@ createApp({
                     return;
                 }
                 
-                if (!this.newOrder.deliveryAddress || !this.newOrder.deliveryAddress.trim()) {
+                const fulfillment = this.fulfillmentFields(this.newOrder);
+                if (!this.isPickup(this.newOrder) && !fulfillment.deliveryAddress) {
                     alert('Bitte gib eine Lieferadresse an.');
                     return;
                 }
@@ -3202,10 +3226,11 @@ createApp({
                     customer_id: this.newOrder.customerId,
                     customer_name: this.newOrder.customerName,
                     customer_address: this.newOrder.customerAddress,
-                    delivery_address: this.newOrder.deliveryAddress,
+                    fulfillmentMethod: fulfillment.fulfillmentMethod,
+                    delivery_address: fulfillment.deliveryAddress,
                     items: [...this.newOrder.items],
                     subtotal: this.newOrder.subtotal,
-                    delivery_costs: this.newOrder.deliveryCosts,
+                    delivery_costs: fulfillment.deliveryCosts,
                     storageLocationIndex: this.validStorageLocationIndex(this.newOrder.storageLocationIndex),
                     discount: Number(this.newOrder.discount) || 0,
                     discountPerSrm: this.newOrder.discountPerSrm,
@@ -3361,10 +3386,14 @@ createApp({
             const deliveryDateStr = this.formatDeliveryDate(order.deliveryDate, order.deliveryTime);
             const totalText = this.formatCurrency(order.total);
             const deliveryCostsText = this.formatCurrency(order.deliveryCosts);
-            const deliveryAddress = order.deliveryAddress || customer.address || '';
+            const deliveryAddress = this.isPickup(order)
+                ? (this.orderAppointmentAddress(order) || 'nach Absprache')
+                : (order.deliveryAddress || customer.address || '');
 
             // Platzhalter ersetzen
-            let message = template;
+            let message = this.isPickup(order)
+                ? template.replace(/Lieferdatum/g, 'Abholdatum').replace(/Lieferzeit/g, 'Abholzeit').replace(/Lieferadresse/g, 'Abholort')
+                : template;
             message = message.replace(/{customer_name}/g, customer.name);
             message = message.replace(/{items}/g, itemsText);
             message = message.replace(/{total}/g, totalText);
@@ -3440,8 +3469,14 @@ createApp({
             // Items normalisieren: alte Bestellungen können ohne
             // pricePerUnit/woodType gespeichert sein — ohne Aufbereitung
             // zeigt der Editor "NaN €" und leere Texte.
+            const customer = this.customers.find(c => c.id === order.customerId);
             this.editingOrder = {
                 ...order,
+                fulfillmentMethod: this.isPickup(order) ? 'pickup' : 'delivery',
+                ...(this.isPickup(order) ? {
+                    deliveryAddress: customer?.address || order.customerAddress || '',
+                    deliveryCosts: Number(customer?.deliveryCosts) || 0
+                } : {}),
                 discount: Number(order.discount) || 0,
                 items: (order.items || []).map(item => ({
                     ...item,
@@ -3469,6 +3504,12 @@ createApp({
                     return;
                 }
                 
+                const fulfillment = this.fulfillmentFields(this.editingOrder);
+                if (!this.isPickup(this.editingOrder) && !fulfillment.deliveryAddress) {
+                    alert('Bitte gib eine Lieferadresse an.');
+                    return;
+                }
+                this.calculateOrderTotals();
                 // Index finden
                 const index = this.orders.findIndex(o => o.id === this.editingOrder.id);
                 
@@ -3511,10 +3552,11 @@ createApp({
                         customer_id: this.editingOrder.customerId,
                         customer_name: this.editingOrder.customerName,
                         customer_address: this.editingOrder.customerAddress,
-                        delivery_address: this.editingOrder.deliveryAddress,
+                        fulfillmentMethod: fulfillment.fulfillmentMethod,
+                        delivery_address: fulfillment.deliveryAddress,
                         items: [...this.editingOrder.items],
                         subtotal: this.editingOrder.subtotal,
-                        delivery_costs: this.editingOrder.deliveryCosts,
+                        delivery_costs: fulfillment.deliveryCosts,
                         discount: Number(this.editingOrder.discount) || 0,
                         discountPerSrm: Number(this.editingOrder.discountPerSrm) || 0,
                         total: this.editingOrder.total,
@@ -3782,6 +3824,7 @@ createApp({
             const deliveryCosts = customer ? (parseFloat(customer.deliveryCosts) || 0) : 0;
             
             this.newOrder = {
+                ...emptyOrder(),
                 customerId: customer ? customer.id : '',
                 customerName: customer ? customer.name : (reservation.customerName || ''),
                 customerAddress: customer ? (customer.address || '') : '',
@@ -3866,6 +3909,7 @@ createApp({
                 customerId: customer.id,
                 customerName: customer.name,
                 customerAddress: customer.address || '',
+                fulfillmentMethod: 'delivery',
                 deliveryAddress: customer.address || '',
                 items: [],
                 subtotal: 0,
@@ -3901,10 +3945,12 @@ createApp({
                 });
                 
                 // Lieferadresse von Kunde übernehmen (kann geändert werden)
-                this.quickOrderData.deliveryAddress = this.lastOrderForCustomer.deliveryAddress || customer.address;
-                this.quickOrderData.deliveryTime = this.lastOrderForCustomer.deliveryTime || '';
+                if (!this.isPickup(this.lastOrderForCustomer)) {
+                    this.quickOrderData.deliveryAddress = this.lastOrderForCustomer.deliveryAddress || customer.address;
+                    this.quickOrderData.deliveryTime = this.lastOrderForCustomer.deliveryTime || '';
+                    this.quickOrderData.deliveryCosts = parseFloat(this.lastOrderForCustomer.deliveryCosts) || 0;
+                }
                 this.quickOrderData.paymentMethod = this.lastOrderForCustomer.paymentMethod || 'bar';
-                this.quickOrderData.deliveryCosts = parseFloat(this.lastOrderForCustomer.deliveryCosts) || 0;
             }
             
             this.applyCustomerDiscount(this.quickOrderData, customer);
@@ -4040,8 +4086,13 @@ createApp({
                 return;
             }
             
+            const fulfillment = this.fulfillmentFields(this.quickOrderData);
+            if (!this.isPickup(this.quickOrderData) && !fulfillment.deliveryAddress) {
+                alert('Bitte gib eine Lieferadresse an.');
+                return;
+            }
             if (!this.quickOrderData.deliveryDate) {
-                alert('Bitte wähle ein Lieferdatum.');
+                alert('Bitte wähle einen Termin.');
                 return;
             }
             
@@ -4071,10 +4122,9 @@ createApp({
                 customerId: this.quickOrderData.customerId,
                 customerName: this.quickOrderData.customerName,
                 customerAddress: this.quickOrderData.customerAddress,
-                deliveryAddress: this.quickOrderData.deliveryAddress,
+                ...fulfillment,
                 items: [...this.quickOrderData.items],
                 subtotal: this.quickOrderData.subtotal,
-                deliveryCosts: this.quickOrderData.deliveryCosts,
                 storageLocationIndex: this.validStorageLocationIndex(this.quickOrderData.storageLocationIndex),
                 discount: Number(this.quickOrderData.discount) || 0,
                 discountPerSrm: this.quickOrderData.discountPerSrm,
