@@ -1124,7 +1124,14 @@
                         </span>
                     </div>
                     <button @click="addStorageLocation()" class="btn-add-tag">+ Lagerplatz hinzufügen</button>
-                    <p class="field-hint">📍 Mehrere Lagerplätze verwalten. Für Lieferung wird standardmäßig der erste Platz verwendet.</p>
+                    <div v-if="storageLocations.length > 1" class="form-group">
+                        <label for="defaultStorageLocation">Standard-Lagerplatz</label>
+                        <select id="defaultStorageLocation" v-model="defaultStorageLocationIndex" @change="saveCompanySettings" class="select-input">
+                            <option value="">Kein Standard-Lagerplatz</option>
+                            <option v-for="(loc, index) in storageLocations" :key="index" :value="index">{{ loc.name || 'Lager ' + (index + 1) }}</option>
+                        </select>
+                    </div>
+                    <p class="field-hint">Ein einzelner Lagerplatz wird bei neuen Bestellungen automatisch ausgewählt.</p>
                 </div>
 
                 <div class="form-group">
@@ -1907,7 +1914,7 @@
                             </select>
                             <div class="quantity-unit-row-mobile">
                                 <input type="number" id="orderProductQuantity" v-model.number="newOrderItemQuantity" min="0.01" step="0.01" placeholder="Menge" class="item-quantity-input" style="flex: 1;">
-                                <select v-model="newOrderItemUnit" class="select-input" style="flex: 1;">
+                                <select v-model="newOrderItemUnit" aria-label="Mengeneinheit" class="select-input" style="flex: 1;">
                                     <option value="FM">FM</option>
                                     <option value="RM">RM</option>
                                     <option value="SRM">SRM</option>
@@ -1988,9 +1995,9 @@
 
                     <!-- Lagerplatz auswählen (neu) -->
                     <div class="form-group" v-if="storageLocations.length > 0">
-                        <label>🪵 Lagerplatz</label>
-                        <select v-model="newOrder.storageLocationIndex" class="select-input">
-                            <option value="">Erster Lagerplatz (Standard)</option>
+                        <label for="orderStorageLocation">🪵 Lagerplatz</label>
+                        <select id="orderStorageLocation" v-model="newOrder.storageLocationIndex" class="select-input">
+                            <option value="">Kein Lagerplatz ausgewählt</option>
                             <option v-for="(loc, index) in storageLocations" :key="index" :value="index">
                                 {{ loc.name || 'Lager ' + (index + 1) }}
                             </option>
@@ -2029,8 +2036,8 @@
                             <span>{{ formatCurrency(newOrder.deliveryCosts) }}</span>
                         </div>
                         <div class="summary-row discount-row">
-                            <label style="margin: 0;">Rabatt (€):</label>
-                            <input type="number" v-model.number="newOrder.discount" min="0" step="0.01" @change="calculateOrderTotals()" placeholder="0.00" style="width: 80px; text-align: right;">
+                            <label for="newOrderDiscount" style="margin: 0;">Rabatt (€)<span v-if="newOrder.discountPerSrm"> – {{ formatCurrency(newOrder.discountPerSrm) }}/SRM</span>:</label>
+                            <input id="newOrderDiscount" type="number" v-model.number="newOrder.discount" min="0" step="0.01" @input="setOrderDiscountManually(newOrder)" placeholder="0.00" style="width: 80px; text-align: right;">
                         </div>
                         <div class="summary-row grand-total">
                             <span>Gesamtsumme:</span>
@@ -2200,6 +2207,10 @@
                             <span>Lieferkosten:</span>
                             <span>{{ formatCurrency(editingOrder.deliveryCosts) }}</span>
                         </div>
+                        <div class="summary-row discount-row">
+                            <label for="editOrderDiscount" style="margin: 0;">Rabatt (€)<span v-if="editingOrder.discountPerSrm"> – {{ formatCurrency(editingOrder.discountPerSrm) }}/SRM</span>:</label>
+                            <input id="editOrderDiscount" type="number" v-model.number="editingOrder.discount" min="0" step="0.01" @input="setOrderDiscountManually(editingOrder)" style="width: 80px; text-align: right;">
+                        </div>
                         <div class="summary-row grand-total">
                             <span>Gesamtsumme:</span>
                             <span>{{ formatCurrency(editingOrder.total) }}</span>
@@ -2226,7 +2237,9 @@
                     <div class="form-group">
                         <label>Adresse</label>
                         <textarea v-model="newCustomer.address" rows="2" placeholder="Straße, PLZ Ort"></textarea>
+                        <a v-if="newCustomer.address?.trim()" :href="getGoogleMapsLink(newCustomer.address.trim())" target="_blank" rel="noopener noreferrer" class="btn-maps-small">🗺️ Adresse auf Karte öffnen</a>
                     </div>
+                    <customer-order-preferences :customer="newCustomer" :log-lengths="inventorySettings.logLengths"></customer-order-preferences>
 
                     <div class="form-row">
                         <div class="form-group">
@@ -2245,8 +2258,8 @@
                     </div>
 
                     <div class="form-group">
-                        <label>Lieferkosten (€)</label>
-                        <input type="number" step="0.01" v-model.number="newCustomer.deliveryCosts" placeholder="0.00" min="0">
+                        <label for="newCustomerDeliveryCosts">Lieferkosten (€)</label>
+                        <input id="newCustomerDeliveryCosts" type="number" step="0.01" v-model.number="newCustomer.deliveryCosts" placeholder="0.00" min="0">
                         <p class="field-hint">Kann später berechnet oder manuell angepasst werden</p>
                     </div>
 
@@ -2280,7 +2293,9 @@
                         <label>Adresse *</label>
                         <textarea v-model="newCustomer.address" required rows="2" placeholder="Straße, PLZ Ort"></textarea>
                         <p class="field-hint">Wird als Lieferadresse übernommen</p>
+                        <a v-if="newCustomer.address?.trim()" :href="getGoogleMapsLink(newCustomer.address.trim())" target="_blank" rel="noopener noreferrer" class="btn-maps-small">🗺️ Adresse auf Karte öffnen</a>
                     </div>
+                    <customer-order-preferences :customer="newCustomer" :log-lengths="inventorySettings.logLengths"></customer-order-preferences>
 
                     <div class="form-row">
                         <div class="form-group">
@@ -2333,7 +2348,9 @@
                     <div class="form-group">
                         <label>Adresse</label>
                         <textarea v-model="editingCustomer.address" rows="2" placeholder="Straße, PLZ Ort"></textarea>
+                        <a v-if="editingCustomer.address?.trim()" :href="getGoogleMapsLink(editingCustomer.address.trim())" target="_blank" rel="noopener noreferrer" class="btn-maps-small">🗺️ Adresse auf Karte öffnen</a>
                     </div>
+                    <customer-order-preferences :customer="editingCustomer" :log-lengths="inventorySettings.logLengths"></customer-order-preferences>
 
                     <div class="form-row">
                         <div class="form-group">
@@ -2772,7 +2789,7 @@
                             </div>
                             <div class="item-controls">
                                 <input type="number" v-model.number="item.quantity" min="0.01" step="0.01" @change="calculateQuickOrderTotals()" class="item-qty-input" style="width: 80px;">
-                                <select v-model="item.unit" class="item-unit-select" style="width: 70px;">
+                                <select v-model="item.unit" @change="calculateQuickOrderTotals()" class="item-unit-select" style="width: 70px;">
                                     <option value="FM">FM</option>
                                     <option value="RM">RM</option>
                                     <option value="SRM">SRM</option>
@@ -2821,19 +2838,30 @@
                         <textarea v-model="quickOrderData.notes" rows="2" placeholder="z.B. Klingeln nicht möglich..."></textarea>
                     </div>
                     
+                    <div v-if="storageLocations.length" class="form-group">
+                        <label for="quickOrderStorageLocation">Lagerplatz</label>
+                        <select id="quickOrderStorageLocation" v-model="quickOrderData.storageLocationIndex" class="select-input">
+                            <option value="">Kein Lagerplatz ausgewählt</option>
+                            <option v-for="(loc, index) in storageLocations" :key="index" :value="index">{{ loc.name || 'Lager ' + (index + 1) }}</option>
+                        </select>
+                    </div>
                     <!-- Gesamtpreis Vorschau -->
                     <div class="quick-order-total-preview">
                         <div class="total-row">
                             <span>Zwischensumme:</span>
-                            <span>{{ formatCurrency(calculateQuickOrderSubtotal()) }}</span>
+                            <span>{{ formatCurrency(quickOrderData.subtotal) }}</span>
                         </div>
                         <div class="total-row">
                             <span>Lieferkosten:</span>
-                            <input type="number" v-model.number="quickOrderData.deliveryCosts" step="0.01" min="0" class="delivery-cost-input" style="width: 100px; text-align: right;">
+                            <input type="number" v-model.number="quickOrderData.deliveryCosts" @input="calculateQuickOrderTotals()" step="0.01" min="0" class="delivery-cost-input" style="width: 100px; text-align: right;">
+                        </div>
+                        <div class="total-row" v-if="quickOrderData.discount || quickOrderData.discountPerSrm">
+                            <span>Rabatt<span v-if="quickOrderData.discountPerSrm"> ({{ formatCurrency(quickOrderData.discountPerSrm) }}/SRM)</span>:</span>
+                            <span>−{{ formatCurrency(quickOrderData.discount) }}</span>
                         </div>
                         <div class="total-row grand-total">
                             <span>Gesamt:</span>
-                            <span><strong>{{ formatCurrency(calculateQuickOrderTotal()) }}</strong></span>
+                            <span><strong>{{ formatCurrency(quickOrderData.total) }}</strong></span>
                         </div>
                     </div>
                     
@@ -2849,6 +2877,31 @@
 
     </div>
 
+    <template id="customer-order-preferences">
+        <div class="form-group">
+            <label>Standard-Scheitlänge
+                <select v-model="customer.preferredLogLength" class="select-input">
+                    <option value="">Keine Vorgabe</option>
+                    <option v-for="length in logLengths" :key="length" :value="length">{{ length }} cm</option>
+                </select>
+            </label>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Rabattbetrag (€)
+                    <input type="number" v-model.number="customer.discountAmount" min="0" step="0.01">
+                </label>
+            </div>
+            <div class="form-group">
+                <label>Rabattart
+                    <select v-model="customer.discountType" class="select-input">
+                        <option value="fixed">Pro Bestellung</option>
+                        <option value="per_srm">Pro SRM</option>
+                    </select>
+                </label>
+            </div>
+        </div>
+    </template>
     <script src="js/dashboard.js"></script>
 </body>
 </html>

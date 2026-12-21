@@ -22,7 +22,29 @@ function scheduleDriveSync() {
     }, 3000);
 }
 
+function emptyCustomer() {
+    return {
+        name: '', address: '', phone: '', email: '', notes: '', deliveryCosts: 0,
+        preferredStorageLocationIndex: '', preferredLogLength: '', discountAmount: 0, discountType: 'fixed'
+    };
+}
+
+function emptyOrder() {
+    return {
+        customerId: '', customerName: '', customerAddress: '', deliveryAddress: '', items: [],
+        subtotal: 0, deliveryCosts: 0, discount: 0, discountPerSrm: 0, total: 0,
+        paymentMethod: 'bar', paymentStatus: 'offen', deliveryDate: '', deliveryTime: '',
+        status: 'neu', notes: '', storageLocationIndex: ''
+    };
+}
+
+const CustomerOrderPreferences = {
+    props: ['customer', 'logLengths'],
+    template: '#customer-order-preferences'
+};
+
 createApp({
+    components: { CustomerOrderPreferences },
     data() {
         return {
             currentView: 'dashboard',
@@ -114,15 +136,7 @@ createApp({
             loadingDistance: false,
             distanceError: '',
             distanceResult: null,
-            newCustomer: {
-                name: '',
-                address: '',
-                phone: '',
-                email: '',
-                notes: '',
-                deliveryCosts: 0,
-                preferredStorageLocationIndex: ''
-            },
+            newCustomer: emptyCustomer(),
             
             // Stats
             todayOrders: [],
@@ -147,6 +161,7 @@ createApp({
             
             // Storage Locations (Lagerplätze)
             storageLocations: [],
+            defaultStorageLocationIndex: '',
             
             // Bestellungen
             orders: [],
@@ -178,25 +193,7 @@ createApp({
             // Scheitlängen-Aufteilung
             selectedLogLengthForSplit: '',
             
-            newOrder: {
-                customerId: '',
-                customerName: '',
-                customerAddress: '',
-                deliveryAddress: '',
-                items: [],
-                subtotal: 0,
-                deliveryCosts: 0,
-                discount: 0,
-                total: 0,
-                paymentMethod: 'bar',
-                paymentStatus: 'offen',
-                deliveryDate: '',
-                deliveryTime: '',
-                status: 'neu',
-                notes: '',
-                logLength: '',
-                storageLocationIndex: 0 // Default: erster Lagerplatz
-            },
+            newOrder: emptyOrder(),
             orderStatusFilter: 'alle',
             
             // Quick Order (Schnellbestellung)
@@ -1206,7 +1203,16 @@ createApp({
     watch: {
         // Bestell-Modal geschlossen ohne Speichern → ausstehende Reservierungs-Umwandlung verwerfen
         showAddOrder(val) {
-            if (!val) this.pendingConvertReservationId = null;
+            if (val) {
+                this.newOrder.storageLocationIndex = this.defaultOrderStorageLocation();
+                this.newOrderItemQuantity = 1;
+                this.newOrderItemUnit = 'SRM';
+                this.newOrderItemLogLength = this.customerOrderLogLength(
+                    this.customers.find(c => c.id === this.newOrder.customerId));
+            } else {
+                if (this.pendingConvertReservationId) this.newOrder = emptyOrder();
+                this.pendingConvertReservationId = null;
+            }
         }
     },
 
@@ -1388,6 +1394,7 @@ createApp({
             let settings = {};
             try { settings = JSON.parse(savedSettings || '{}'); } catch (e) { settings = {}; }
             settings.storageLocations = this.storageLocations;
+            settings.defaultStorageLocationIndex = this.defaultStorageLocationIndex;
             localStorage.setItem('firewoodflow_company_settings', JSON.stringify(settings));
             
             scheduleDriveSync();
@@ -1400,8 +1407,19 @@ createApp({
             if (saved) {
                 const settings = JSON.parse(saved);
                 this.storageLocations = settings.storageLocations || [];
+                this.defaultStorageLocationIndex = this.validStorageLocationIndex(settings.defaultStorageLocationIndex) ?? '';
             }
-            scheduleDriveSync();
+        },
+
+        validStorageLocationIndex(value) {
+            if (value == null || value === '') return null;
+            const index = Number(value);
+            return Number.isInteger(index) && this.storageLocations[index] ? index : null;
+        },
+
+        defaultOrderStorageLocation() {
+            return this.storageLocations.length === 1 ? 0
+                : (this.validStorageLocationIndex(this.defaultStorageLocationIndex) ?? '');
         },
 
         async addStorageLocation() {
@@ -1440,7 +1458,10 @@ createApp({
             
             if (!confirm('Möchtest du den Lagerplatz "' + loc.name + '" wirklich löschen?')) return;
             
+            const defaultIndex = this.defaultStorageLocationIndex;
             this.storageLocations.splice(index, 1);
+            if (defaultIndex === index) this.defaultStorageLocationIndex = '';
+            else if (defaultIndex !== '' && defaultIndex > index) this.defaultStorageLocationIndex = defaultIndex - 1;
             this.saveCompanySettings();
             alert('✓ Lagerplatz gelöscht.');
         },
@@ -2641,7 +2662,8 @@ createApp({
                     phone: (this.newCustomer.phone || '').trim(),
                     email: (this.newCustomer.email || '').trim(),
                     notes: (this.newCustomer.notes || '').trim(),
-                    preferred_storage_location_index: this.newCustomer.preferredStorageLocationIndex !== '' ? parseInt(this.newCustomer.preferredStorageLocationIndex) : null
+                    preferred_storage_location_index: this.validStorageLocationIndex(this.newCustomer.preferredStorageLocationIndex),
+                    ...this.customerOrderPreferences(this.newCustomer)
                 };
 
                 console.log('Erstelle Kunde:', customer);
@@ -2650,7 +2672,7 @@ createApp({
                 customer.id = crypto.randomUUID();
                 customer.created_at = new Date().toISOString();
                 customer.updated_at = customer.created_at;
-                customer.deliveryCosts = 0;
+                customer.deliveryCosts = this.newCustomer.deliveryCosts || 0;
                 this.customers.push(customer);
                 console.log('✓ Kunde lokal gespeichert');
                 
@@ -2660,15 +2682,7 @@ createApp({
                 scheduleDriveSync();
 
                 // Formular zurücksetzen
-                this.newCustomer = {
-                    name: '',
-                    address: '',
-                    phone: '',
-                    email: '',
-                    notes: '',
-                    deliveryCosts: 0,
-                    preferredStorageLocationIndex: ''
-                };
+                this.newCustomer = emptyCustomer();
 
                 // Modal schließen mit kleiner Verzögerung damit Alert zuerst kommt
                 setTimeout(() => {
@@ -2706,7 +2720,8 @@ createApp({
                     email: (this.newCustomer.email || '').trim(),
                     notes: (this.newCustomer.notes || '').trim(),
                     deliveryCosts: this.newCustomer.deliveryCosts || 0,
-                    preferred_storage_location_index: this.newCustomer.preferredStorageLocationIndex !== '' ? parseInt(this.newCustomer.preferredStorageLocationIndex) : null
+                    preferred_storage_location_index: this.validStorageLocationIndex(this.newCustomer.preferredStorageLocationIndex),
+                    ...this.customerOrderPreferences(this.newCustomer)
                 };
 
                 console.log('Erstelle Kunde für Bestellung:', customer);
@@ -2728,15 +2743,7 @@ createApp({
                 this.selectCustomerForOrder(customer);
 
                 // Formular zurücksetzen
-                this.newCustomer = {
-                    name: '',
-                    address: '',
-                    phone: '',
-                    email: '',
-                    notes: '',
-                    deliveryCosts: 0,
-                    preferredStorageLocationIndex: ''
-                };
+                this.newCustomer = emptyCustomer();
 
                 // Modal schließen
                 this.showAddCustomerFromOrder = false;
@@ -2752,15 +2759,7 @@ createApp({
 
         closeAddCustomerFromOrder() {
             // Formular zurücksetzen ohne zu speichern
-            this.newCustomer = {
-                name: '',
-                address: '',
-                phone: '',
-                email: '',
-                notes: '',
-                deliveryCosts: 0,
-                preferredStorageLocationIndex: ''
-            };
+            this.newCustomer = emptyCustomer();
             this.showAddCustomerFromOrder = false;
         },
 
@@ -2768,7 +2767,8 @@ createApp({
             // Kunde zum Bearbeiten laden
             this.editingCustomer = { 
                 ...customer,
-                preferredStorageLocationIndex: customer.preferred_storage_location_index !== undefined && customer.preferred_storage_location_index !== null ? customer.preferred_storage_location_index : ''
+                ...this.customerOrderPreferences(customer),
+                preferredStorageLocationIndex: this.validStorageLocationIndex(customer.preferred_storage_location_index) ?? ''
             };
             this.showEditCustomer = true;
         },
@@ -2813,7 +2813,8 @@ createApp({
                         email: (this.editingCustomer.email || '').trim(),
                         notes: (this.editingCustomer.notes || '').trim(),
                         delivery_costs: this.editingCustomer.deliveryCosts || 0,
-                        preferred_storage_location_index: this.editingCustomer.preferredStorageLocationIndex !== '' && this.editingCustomer.preferredStorageLocationIndex !== undefined ? parseInt(this.editingCustomer.preferredStorageLocationIndex) : null
+                        preferred_storage_location_index: this.validStorageLocationIndex(this.editingCustomer.preferredStorageLocationIndex),
+                        ...this.customerOrderPreferences(this.editingCustomer)
                     };
 
                 // Drive Edition: lokal speichern
@@ -2870,22 +2871,50 @@ createApp({
             scheduleDriveSync();
         },
 
+        customerOrderPreferences(customer) {
+            const length = Number(customer?.preferredLogLength);
+            const amount = Number(customer?.discountAmount);
+            return {
+                preferredLogLength: this.inventorySettings.logLengths.includes(length) ? length : '',
+                discountAmount: Number.isFinite(amount) && amount > 0 ? amount : 0,
+                discountType: customer?.discountType === 'per_srm' ? 'per_srm' : 'fixed'
+            };
+        },
+
+        customerOrderLogLength(customer) {
+            const lengths = this.inventorySettings.logLengths;
+            return this.customerOrderPreferences(customer).preferredLogLength || (lengths.includes(100) ? 100 : (lengths[0] ?? ''));
+        },
+
+        applyCustomerDiscount(order, customer) {
+            const { discountAmount, discountType } = this.customerOrderPreferences(customer);
+            order.discount = discountType === 'fixed' ? discountAmount : 0;
+            order.discountPerSrm = discountType === 'per_srm' ? discountAmount : 0;
+        },
+
+        calculateDiscountedTotal(order, subtotal) {
+            if (order.discountPerSrm > 0) {
+                const volumeRM = order.items.reduce((sum, item) => sum + this.mengeInRM(item.quantity, item.unit), 0);
+                order.discount = Math.round(this.rmInUnit(volumeRM, 'SRM') * order.discountPerSrm * 100) / 100;
+            }
+            return Math.max(0, subtotal + (Number(order.deliveryCosts) || 0) - (Number(order.discount) || 0));
+        },
+
+        setOrderDiscountManually(order) {
+            order.discountPerSrm = 0;
+            this.calculateOrderTotals();
+        },
+
         // Bestell-Methoden
         selectCustomerForOrder(customer) {
-            // Kunde für Bestellung auswählen
-            this.newOrder.customerId = customer.id;
-            this.newOrder.customerName = customer.name;
-            this.newOrder.customerAddress = customer.address || '';
-            this.newOrder.deliveryAddress = customer.address || '';
-            
-            // Lieferkosten vom Kunden übernehmen wenn vorhanden
-            if (customer.deliveryCosts && customer.deliveryCosts > 0) {
-                this.newOrder.deliveryCosts = customer.deliveryCosts;
-            } else {
-                this.newOrder.deliveryCosts = 0;
-            }
-            
-            console.log('Kunde ausgewählt:', customer.name);
+            this.newOrder.customerId = customer?.id ?? '';
+            this.newOrder.customerName = customer?.name ?? '';
+            this.newOrder.customerAddress = customer?.address ?? '';
+            this.newOrder.deliveryAddress = this.newOrder.customerAddress;
+            this.newOrder.deliveryCosts = Number(customer?.deliveryCosts) || 0;
+            this.newOrderItemLogLength = this.customerOrderLogLength(customer);
+            this.applyCustomerDiscount(this.newOrder, customer);
+            this.calculateOrderTotals();
         },
 
         addProductToOrder(product) {
@@ -2983,7 +3012,7 @@ createApp({
                         this.editOrderItemUnit = 'RM';
                     } else {
                         this.newOrderItemQuantity = 1;
-                        this.newOrderItemUnit = 'RM';
+                        this.newOrderItemUnit = 'SRM';
                     }
                     alert('✓ Menge aktualisiert: ' + existingItem.quantity.toFixed(2) + ' ' + existingItem.unit);
                     return;
@@ -3046,7 +3075,7 @@ createApp({
                 this.editOrderItemUnit = 'RM';
             } else {
                 this.newOrderItemQuantity = 1;
-                this.newOrderItemUnit = 'RM';
+                this.newOrderItemUnit = 'SRM';
             }
             
             this.calculateOrderTotals();
@@ -3083,8 +3112,7 @@ createApp({
             }, 0);
             
             this.newOrder.subtotal = subtotal;
-            // Rabatt von der Gesamtsumme abziehen
-            this.newOrder.total = subtotal + this.newOrder.deliveryCosts - (this.newOrder.discount || 0);
+            this.newOrder.total = this.calculateDiscountedTotal(this.newOrder, subtotal);
             
             // Auch für editingOrder berechnen falls vorhanden
             if (this.editingOrder && this.editingOrder.items) {
@@ -3093,12 +3121,13 @@ createApp({
                 }, 0);
                 
                 this.editingOrder.subtotal = editSubtotal;
-                this.editingOrder.total = editSubtotal + (this.editingOrder.deliveryCosts || 0) - (this.editingOrder.discount || 0);
+                this.editingOrder.total = this.calculateDiscountedTotal(this.editingOrder, editSubtotal);
             }
         },
 
         async calculateDeliveryCostsForOrder() {
-            if (!this.newOrder.deliveryAddress || !this.storageLocation) {
+            const origin = this.storageLocations[this.newOrder.storageLocationIndex]?.address?.trim() || this.companyAddress?.trim();
+            if (!this.newOrder.deliveryAddress || !origin) {
                 alert('Bitte gib eine Lieferadresse und Holzlagerplatz an.');
                 return;
             }
@@ -3107,7 +3136,7 @@ createApp({
             this.distanceError = '';
             
             try {
-                const fromCoords = await this.geocodeAddress(this.storageLocation);
+                const fromCoords = await this.geocodeAddress(origin);
                 const toCoords = await this.geocodeAddress(this.newOrder.deliveryAddress);
                 
                 if (!fromCoords || !toCoords) {
@@ -3167,6 +3196,7 @@ createApp({
                     }
                 }
                 
+                this.calculateOrderTotals();
                 // Bestellung erstellen
                 const order = {
                     customer_id: this.newOrder.customerId,
@@ -3176,6 +3206,9 @@ createApp({
                     items: [...this.newOrder.items],
                     subtotal: this.newOrder.subtotal,
                     delivery_costs: this.newOrder.deliveryCosts,
+                    storageLocationIndex: this.validStorageLocationIndex(this.newOrder.storageLocationIndex),
+                    discount: Number(this.newOrder.discount) || 0,
+                    discountPerSrm: this.newOrder.discountPerSrm,
                     total: this.newOrder.total,
                     payment_method: this.newOrder.paymentMethod,
                     payment_status: this.newOrder.paymentStatus,
@@ -3256,22 +3289,7 @@ createApp({
                 
                 // Formular zurücksetzen
                 this.showAddOrder = false;
-                this.newOrder = {
-                    customerId: '',
-                    customerName: '',
-                    customerAddress: '',
-                    deliveryAddress: '',
-                    items: [],
-                    subtotal: 0,
-                    deliveryCosts: 0,
-                    total: 0,
-                    paymentMethod: 'bar',
-                    paymentStatus: 'offen',
-                    deliveryDate: '',
-                    deliveryTime: '',
-                    status: 'neu',
-                    notes: ''
-                };
+                this.newOrder = emptyOrder();
                 
                 alert('✓ Bestellung erfolgreich erstellt!');
             } catch (error) {
@@ -3424,6 +3442,7 @@ createApp({
             // zeigt der Editor "NaN €" und leere Texte.
             this.editingOrder = {
                 ...order,
+                discount: Number(order.discount) || 0,
                 items: (order.items || []).map(item => ({
                     ...item,
                     pricePerUnit: isFinite(parseFloat(item.pricePerUnit))
@@ -3496,6 +3515,8 @@ createApp({
                         items: [...this.editingOrder.items],
                         subtotal: this.editingOrder.subtotal,
                         delivery_costs: this.editingOrder.deliveryCosts,
+                        discount: Number(this.editingOrder.discount) || 0,
+                        discountPerSrm: Number(this.editingOrder.discountPerSrm) || 0,
                         total: this.editingOrder.total,
                         payment_method: this.editingOrder.paymentMethod,
                         payment_status: this.editingOrder.paymentStatus,
@@ -3787,6 +3808,7 @@ createApp({
                 notes: reservation.note ? ('Reservierung: ' + reservation.note) : ''
             };
             
+            this.applyCustomerDiscount(this.newOrder, customer);
             this.pendingConvertReservationId = reservation.id;
             this.showAddOrder = true;
             this.calculateOrderTotals();
@@ -3848,6 +3870,7 @@ createApp({
                 items: [],
                 subtotal: 0,
                 deliveryCosts: parseFloat(customer.deliveryCosts) || 0,
+                storageLocationIndex: this.defaultOrderStorageLocation(),
                 total: 0,
                 paymentMethod: 'bar',
                 paymentStatus: 'offen',
@@ -3884,7 +3907,7 @@ createApp({
                 this.quickOrderData.deliveryCosts = parseFloat(this.lastOrderForCustomer.deliveryCosts) || 0;
             }
             
-            // Berechne Totals
+            this.applyCustomerDiscount(this.quickOrderData, customer);
             this.calculateQuickOrderTotals();
             
             // Zu Schritt 2 wechseln
@@ -3930,10 +3953,10 @@ createApp({
                 productId: product.id,
                 productName: product.name,
                 woodType: product.woodType,
-                logLength: product.logLength,
+                logLength: this.customerOrderPreferences(this.selectedQuickOrderCustomer).preferredLogLength || product.logLength,
                 quantity: 1,
-                unit: 'RM',
-                pricePerUnit: this.getProductPrice(product, 'RM'),
+                unit: 'SRM',
+                pricePerUnit: 0,
                 total: 0
             });
             
@@ -3981,6 +4004,7 @@ createApp({
                 const price = (item.priceAdjusted && item.pricePerUnit !== undefined && item.pricePerUnit !== null)
                     ? parseFloat(item.pricePerUnit) || 0
                     : this.getProductPriceByItemId(item);
+                item.pricePerUnit = price;
                 item.total = (parseFloat(item.quantity) || 0) * price;
                 subtotal += item.total;
             });
@@ -3990,14 +4014,13 @@ createApp({
         
         getProductPriceByItemId(item) {
             const product = this.products.find(p => p.id === item.productId);
-            if (!product) return 0;
-            return this.getProductPrice(product, item.unit);
+            if (!product) return parseFloat(item.pricePerUnit) || 0;
+            return this.getProductPrice(product, item.unit, item.logLength ?? null);
         },
         
         calculateQuickOrderTotal() {
             const subtotal = this.calculateQuickOrderSubtotal();
-            const deliveryCosts = parseFloat(this.quickOrderData.deliveryCosts) || 0;
-            this.quickOrderData.total = subtotal + deliveryCosts;
+            this.quickOrderData.total = this.calculateDiscountedTotal(this.quickOrderData, subtotal);
             return this.quickOrderData.total;
         },
         
@@ -4041,6 +4064,7 @@ createApp({
                 }
             }
             
+            this.calculateQuickOrderTotals();
             // Bestellung erstellen
             const newOrder = {
                 id: crypto.randomUUID(),
@@ -4051,6 +4075,9 @@ createApp({
                 items: [...this.quickOrderData.items],
                 subtotal: this.quickOrderData.subtotal,
                 deliveryCosts: this.quickOrderData.deliveryCosts,
+                storageLocationIndex: this.validStorageLocationIndex(this.quickOrderData.storageLocationIndex),
+                discount: Number(this.quickOrderData.discount) || 0,
+                discountPerSrm: this.quickOrderData.discountPerSrm,
                 total: this.quickOrderData.total,
                 paymentMethod: this.quickOrderData.paymentMethod,
                 paymentStatus: this.quickOrderData.paymentStatus,

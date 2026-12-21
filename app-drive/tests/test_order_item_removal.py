@@ -18,6 +18,7 @@ def check_new_order(browser):
         for length in ('25', '33'):
             modal.locator('#orderProductSelect').select_option(PRODUCT['id'])
             modal.locator('select[title="Scheitlänge"]').select_option(length)
+            modal.get_by_label('Mengeneinheit').select_option('RM')
             modal.locator('.btn-add-product-full').click()
         expect(rows).to_have_count(2)
         rows.filter(has_text='33 cm').locator('.btn-remove-item').tap()

@@ -122,6 +122,7 @@ def run_flow_tests(browser):
     page.wait_for_selector('.modal-overlay:visible', timeout=5000)
     page.locator('#orderProductSelect').select_option(label='Buche kammergetrocknet | Buche | 33 cm (Lager: 10.0 RM, verfügbar: 7.0 RM)')
     page.locator('#orderProductQuantity').fill('8')
+    page.get_by_label('Mengeneinheit').select_option('RM')
     page.locator('.btn-add-product-full').click()
     page.wait_for_timeout(400)
     check('B1 Bestellung blockiert (Alert)', dialog_any('Nicht genügend verfügbarer Bestand') and dialog_any('Verfügbar: 7.0'), str(dialogs))
