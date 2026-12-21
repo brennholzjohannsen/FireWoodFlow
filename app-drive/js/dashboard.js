@@ -39,6 +39,19 @@ function emptyOrder() {
     };
 }
 
+const STORAGE_LOCATION_BADGE_COLORS = [
+    ['#6D4C41', '#8D6E63'],
+    ['#1565C0', '#1976D2'],
+    ['#2E7D32', '#388E3C'],
+    ['#6A1B9A', '#7B1FA2'],
+    ['#C62828', '#D32F2F'],
+    ['#BF360C', '#D84315'],
+    ['#00695C', '#00796B'],
+    ['#AD1457', '#C2185B'],
+    ['#37474F', '#455A64'],
+    ['#827717', '#9E9D24']
+];
+
 function emptyNewProduct() {
     return {
         name: '',
@@ -1848,6 +1861,13 @@ createApp({
             const location = this.storageLocations[index];
             const name = location.name || `Lager ${index + 1}`;
             return `[${name}] `;
+        },
+
+        storageLocationBadgeStyle(index) {
+            const numeric = Number(index);
+            const slot = Number.isInteger(numeric) ? Math.abs(numeric) : 0;
+            const [from, to] = STORAGE_LOCATION_BADGE_COLORS[slot % STORAGE_LOCATION_BADGE_COLORS.length];
+            return { background: `linear-gradient(135deg, ${from}, ${to})` };
         },
 
         formatDate(dateString) {

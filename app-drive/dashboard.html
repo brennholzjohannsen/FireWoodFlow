@@ -279,7 +279,7 @@
                     <div v-for="product in filteredProducts" :key="product.id" class="product-card" @click="openProductDetails(product)" style="cursor: pointer;">
                         <div class="product-header" style="margin-bottom: 0; padding-bottom: 0; border-bottom: none;">
                             <h3>
-                                <span v-if="product.storageLocationIndex !== null && product.storageLocationIndex !== undefined && storageLocations[product.storageLocationIndex]" class="storage-location-badge">
+                                <span v-if="product.storageLocationIndex !== null && product.storageLocationIndex !== undefined && storageLocations[product.storageLocationIndex]" class="storage-location-badge" :style="storageLocationBadgeStyle(product.storageLocationIndex)">
                                     {{ storageLocations[product.storageLocationIndex].name || 'Lager ' + (product.storageLocationIndex + 1) }}
                                 </span>
                                 {{ product.name }}
@@ -297,14 +297,6 @@
                             <div class="detail-item detail-row">
                                 <span class="detail-label">Holzsorte</span>
                                 <span class="detail-value">{{ product.woodType || '—' }}</span>
-                            </div>
-                            <div class="detail-item detail-row">
-                                <span class="detail-label">Scheitlänge</span>
-                                <span class="detail-value">{{ product.logLength ? product.logLength + ' cm' : '—' }}</span>
-                            </div>
-                            <div class="detail-item detail-row">
-                                <span class="detail-label">Eingekauft</span>
-                                <span class="detail-value">{{ product.initialQuantity ? product.initialQuantity.toFixed(1) + ' ' + product.unit : '—' }}</span>
                             </div>
                             <div class="detail-item detail-row">
                                 <span class="detail-label">Trocknungsgrad</span>
