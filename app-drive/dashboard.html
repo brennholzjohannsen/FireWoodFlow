@@ -1932,7 +1932,7 @@
                                     <span>{{ item.unit }}</span>
                                     <input type="number" v-model.number="item.pricePerUnit" min="0" step="0.01" @change="calculateOrderTotals()" class="item-price-input" title="Preis pro Einheit anpassbar" style="width: 80px;">
                                     <span class="item-price-display">{{ formatCurrency(item.quantity * item.pricePerUnit) }}</span>
-                                    <button type="button" @click="removeProductFromOrder(item.id, false)" class="btn-remove-item">×</button>
+                                    <button type="button" @click="removeProductFromOrder(item)" class="btn-remove-item">×</button>
                                 </div>
                             </div>
                         </div>
@@ -2102,14 +2102,14 @@
                     <div class="form-group" v-if="editingOrder.items && editingOrder.items.length > 0">
                         <label>Bestellpositionen</label>
                         <div class="order-items-editor">
-                            <div v-for="item in editingOrder.items" :key="item.productId" class="order-item-row">
+                            <div v-for="(item, index) in editingOrder.items" :key="index" class="order-item-row">
                                 <span class="item-name">{{ item.productName }} ({{ item.woodType }}, {{ item.logLength }} cm)</span>
                                 <div class="item-controls">
                                     <input type="number" v-model.number="item.quantity" min="0.01" step="0.01" @change="calculateOrderTotals()" class="item-quantity-input">
                                     <span>{{ item.unit }}</span>
                                     <input type="number" v-model.number="item.pricePerUnit" min="0" step="0.01" @change="calculateOrderTotals()" class="item-price-input" title="Preis pro Einheit anpassbar" style="width: 80px;">
                                     <span class="item-price-display">{{ formatCurrency(item.quantity * item.pricePerUnit) }}</span>
-                                    <button type="button" @click="removeProductFromOrder(item.productId, true)" class="btn-remove-item">×</button>
+                                    <button type="button" @click="removeProductFromOrder(item, true)" class="btn-remove-item">×</button>
                                 </div>
                             </div>
                         </div>

@@ -3054,9 +3054,9 @@ createApp({
             alert('✓ ' + product.name + ' (' + quantity.toFixed(2) + ' ' + orderUnit + ', ' + logLength + 'cm) hinzugefügt!');
         },
 
-        removeProductFromOrder(itemId, isEditing = false) {
+        removeProductFromOrder(orderItem, isEditing = false) {
             const targetItems = isEditing ? this.editingOrder.items : this.newOrder.items;
-            const index = targetItems.findIndex(item => item.productId === itemId);
+            const index = targetItems.indexOf(orderItem);
             if (index !== -1) {
                 targetItems.splice(index, 1);
                 this.calculateOrderTotals();
@@ -3067,7 +3067,7 @@ createApp({
             const item = this.newOrder.items.find(item => item.productId === itemId);
             if (item) {
                 if (newQuantity <= 0) {
-                    this.removeProductFromOrder(itemId);
+                    this.removeProductFromOrder(item);
                 } else {
                     item.quantity = newQuantity;
                     item.total = item.quantity * item.pricePerUnit;
