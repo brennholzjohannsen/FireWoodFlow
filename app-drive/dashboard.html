@@ -79,7 +79,7 @@
                 <div class="reservation-reminder-title">⏰ Erinnerung: Reservierung prüfen</div>
                 <div class="reservation-reminder-body">
                     Bitte bei <strong>{{ r.customerName || 'ohne Kundenangabe' }}</strong> nachfragen, ob die Reservierung
-                    <strong>{{ r.quantity }} {{ r.unit }} · {{ r.productName }}<template v-if="r.logLength"> ({{ r.logLength }} cm)</template></strong>
+                    <strong>{{ reservationItemsText(r) }}</strong>
                     in eine Bestellung umgewandelt werden soll.
                 </div>
                 <div v-if="r.note" class="reservation-reminder-note">📝 {{ r.note }}</div>
@@ -221,7 +221,7 @@
                         <div v-for="r in offeneReservierungen" :key="r.id" class="reservation-row">
                             <div class="reservation-info">
                                 <span class="reservation-customer">{{ r.customerName || 'Ohne Kundenangabe' }}</span>
-                                <span class="reservation-product">{{ r.quantity }} {{ r.unit }} · {{ r.productName }}<template v-if="r.logLength"> ({{ r.logLength }} cm)</template></span>
+                                <span v-for="(item, idx) in reservationItems(r)" :key="item.id || idx" class="reservation-product">{{ item.quantity }} {{ item.unit }} · {{ item.productName }}<template v-if="item.logLength"> ({{ item.logLength }} cm)</template></span>
                                 <span v-if="r.reminderAt" class="reservation-reminder-meta">⏰ {{ formatReminderDateTime(r.reminderAt) }}<template v-if="r.reminderDismissed"> (erledigt)</template></span>
                             </div>
                             <div class="reservation-actions">
@@ -437,7 +437,7 @@
                     <div v-for="r in offeneReservierungen" :key="r.id" class="reservation-row">
                         <div class="reservation-info">
                             <span class="reservation-customer">{{ r.customerName || 'Ohne Kundenangabe' }}</span>
-                            <span class="reservation-product">{{ r.quantity }} {{ r.unit }} · {{ r.productName }}<template v-if="r.logLength"> ({{ r.logLength }} cm)</template></span>
+                            <span v-for="(item, idx) in reservationItems(r)" :key="item.id || idx" class="reservation-product">{{ item.quantity }} {{ item.unit }} · {{ item.productName }}<template v-if="item.logLength"> ({{ item.logLength }} cm)</template></span>
                             <span v-if="r.reminderAt" class="reservation-reminder-meta">⏰ {{ formatReminderDateTime(r.reminderAt) }}<template v-if="r.reminderDismissed"> (erledigt)</template></span>
                         </div>
                         <div class="reservation-actions">
@@ -1781,7 +1781,7 @@
                         <div v-for="r in detailReservierungen" :key="r.id" class="reservation-row">
                             <div class="reservation-info">
                                 <span class="reservation-customer">{{ r.customerName || 'Ohne Kundenangabe' }}</span>
-                                <span class="reservation-product">{{ r.quantity }} {{ r.unit }}<template v-if="r.logLength"> · {{ r.logLength }} cm</template><template v-if="r.note"> · {{ r.note }}</template></span>
+                                <span class="reservation-product">{{ reservationItemLabel(reservationProductItem(r, detailProduct.id)) }}<template v-if="r.note"> · {{ r.note }}</template></span>
                                 <span v-if="r.reminderAt" class="reservation-reminder-meta">⏰ {{ formatReminderDateTime(r.reminderAt) }}<template v-if="r.reminderDismissed"> (erledigt)</template></span>
                             </div>
                             <div class="reservation-actions">
@@ -1846,33 +1846,9 @@
         <div class="modal-overlay" v-if="showAddReservation" @click="showAddReservation = false">
             <div class="modal-content" @click.stop>
                 <button class="modal-close" @click="showAddReservation = false">&times;</button>
-                <h2>🔒 Produkt reservieren</h2>
-                <p class="field-hint" style="margin-bottom: 14px;">Die reservierte Menge bleibt im Lager, ist aber für neue Bestellungen gesperrt. Die Bestellung erfolgt später — per „→ Bestellung" wird die Reservierung direkt in eine Bestellung überführt.</p>
+                <h2>🔒 Produkte reservieren</h2>
+                <p class="field-hint" style="margin-bottom: 14px;">Die reservierten Mengen bleiben im Lager, sind aber für neue Bestellungen gesperrt. Du kannst mehrere Produkte in einer Reservierung zusammenfassen. Die Bestellung erfolgt später — per „→ Bestellung" wird die Reservierung direkt in eine Bestellung überführt.</p>
                 <form @submit.prevent="submitReservation">
-                    <div class="form-group">
-                        <label>Produkt *</label>
-                        <select v-model="newReservation.productId" @change="onReservationProductChange" class="select-input" required>
-                            <option value="" disabled>Produkt wählen...</option>
-                            <option v-for="p in products" :key="p.id" :value="p.id">
-                                {{ p.name }} | {{ p.woodType || '—' }} | {{ p.logLength ? p.logLength + ' cm' : '—' }} — verfügbar: {{ verfuegbareMenge(p).toFixed(1) }} {{ p.unit }}
-                            </option>
-                        </select>
-                    </div>
-                    <div class="form-row">
-                        <div class="form-group">
-                            <label>Menge *</label>
-                            <input type="number" v-model.number="newReservation.quantity" min="0.01" step="0.01" required>
-                        </div>
-                        <div class="form-group">
-                            <label>Einheit</label>
-                            <select v-model="newReservation.unit" class="select-input">
-                                <option value="FM">FM</option>
-                                <option value="RM">RM</option>
-                                <option value="SRM">SRM</option>
-                            </select>
-                        </div>
-                    </div>
-                    <p class="field-hint" v-if="newReservation.productId" style="margin-top: -8px; margin-bottom: 12px;">Verfügbar: {{ reservationVerfuegbarText }}</p>
                     <div class="form-group">
                         <label>Kunde (optional)</label>
                         <select v-model="newReservation.customerId" @change="onReservationCustomerChange" class="select-input">
@@ -1884,13 +1860,48 @@
                         <label>Kundenname (optional, Freitext)</label>
                         <input type="text" v-model="newReservation.customerName" placeholder="z. B. Hof Hansen">
                     </div>
+
                     <div class="form-group">
-                        <label>Scheitlänge (optional)</label>
-                        <select v-model="newReservation.logLength" class="select-input">
-                            <option value="">keine Angabe</option>
-                            <option v-for="len in inventorySettings.logLengths" :key="len" :value="len">{{ len }} cm</option>
-                        </select>
+                        <label>Produkte hinzufügen *</label>
+                        <div class="product-selector-vertical">
+                            <select id="reservationProductSelect" v-model="newReservation.productId" @change="onReservationProductChange" class="select-input" style="width: 100%;">
+                                <option value="">Produkt wählen...</option>
+                                <option v-for="p in products" :key="p.id" :value="p.id">
+                                    {{ p.name }} | {{ p.woodType || '—' }} | {{ p.logLength ? p.logLength + ' cm' : '—' }} — verfügbar: {{ verfuegbareMenge(p).toFixed(1) }} {{ p.unit }}
+                                </option>
+                            </select>
+                            <div class="quantity-unit-row-mobile">
+                                <input id="reservationProductQuantity" type="number" v-model.number="newReservation.quantity" min="0.01" step="0.01" placeholder="Menge" class="item-quantity-input" style="flex: 1;">
+                                <select v-model="newReservation.unit" aria-label="Mengeneinheit" class="select-input" style="flex: 1;">
+                                    <option value="FM">FM</option>
+                                    <option value="RM">RM</option>
+                                    <option value="SRM">SRM</option>
+                                </select>
+                                <select id="reservationProductLogLength" v-model="newReservation.logLength" class="select-input" style="flex: 1;" title="Scheitlänge">
+                                    <option value="">keine Angabe</option>
+                                    <option v-for="len in inventorySettings.logLengths" :key="len" :value="len">{{ len }} cm</option>
+                                </select>
+                            </div>
+                            <button type="button" @click="addProductToReservation()" class="btn-add-product-full">➕ Hinzufügen</button>
+                        </div>
+                        <p class="field-hint" v-if="newReservation.productId">Verfügbar: {{ reservationVerfuegbarText }}</p>
+                        <p class="field-hint">Menge, Einheit und Scheitlänge wählen und mit „Hinzufügen“ in die Reservierung aufnehmen. Die Scheitlänge wird aus dem Kundenprofil vorbelegt, wenn ein Kunde gewählt ist.</p>
                     </div>
+
+                    <div class="form-group" v-if="newReservation.items.length > 0">
+                        <label>Reservierungspositionen</label>
+                        <div class="order-items-editor reservation-items-editor">
+                            <div v-for="item in newReservation.items" :key="item.id" class="order-item-row">
+                                <span class="item-name">{{ item.productName }} ({{ item.woodType || '—' }}, {{ item.logLength || '—' }} cm)</span>
+                                <div class="item-controls">
+                                    <input type="number" v-model.number="item.quantity" min="0.01" step="0.01" class="item-quantity-input" title="Menge">
+                                    <span>{{ item.unit }}</span>
+                                    <button type="button" @click="removeProductFromReservation(item)" class="btn-remove-item">×</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="form-group">
                         <label>Erinnerung (optional)</label>
                         <input type="datetime-local" v-model="newReservation.reminderAt" class="select-input">
@@ -1933,7 +1944,7 @@
 
                 <!-- Reservierungs-Hinweis -->
                 <div v-if="pendingConvertReservation" class="convert-banner">
-                    🔒 Diese Bestellung löst die Reservierung von <strong>{{ pendingConvertReservation.quantity }} {{ pendingConvertReservation.unit }} {{ pendingConvertReservation.productName }}</strong> ({{ pendingConvertReservation.customerName || 'ohne Kundenangabe' }}) auf.
+                    🔒 Diese Bestellung löst die Reservierung von <strong>{{ reservationItemsText(pendingConvertReservation) }}</strong> ({{ pendingConvertReservation.customerName || 'ohne Kundenangabe' }}) auf.
                 </div>
                 
                 <form @submit.prevent="addOrder">
@@ -2697,11 +2708,11 @@
                         <div v-for="r in selectedCustomerReservations" :key="r.id" class="reservation-row">
                             <div class="reservation-info">
                                 <span class="reservation-customer">
-                                    {{ r.productName }}
+                                    {{ reservationTitle(r) }}
                                     <span class="reservation-status-chip" :class="'reservation-status-' + r.status">{{ reservationStatusLabel(r.status) }}</span>
                                 </span>
-                                <span class="reservation-product">
-                                    {{ r.quantity }} {{ r.unit }}<template v-if="r.logLength"> · {{ r.logLength }} cm</template>
+                                <span v-for="(item, idx) in reservationItems(r)" :key="item.id || idx" class="reservation-product">
+                                    {{ item.quantity }} {{ item.unit }}<template v-if="item.logLength"> · {{ item.logLength }} cm</template>
                                 </span>
                                 <span v-if="r.note" class="reservation-product">📝 {{ r.note }}</span>
                                 <span v-if="r.reminderAt && r.status === 'offen'" class="reservation-reminder-meta">

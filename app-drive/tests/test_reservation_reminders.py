@@ -44,10 +44,10 @@ def run_selection_and_customer_overview(browser):
         nav(page, 'Bestellungen')
         page.get_by_role('button', name='Reservieren').click()
         modal = page.locator('.modal-overlay:visible')
-        group(modal, 'Produkt *').locator('select').select_option(PRODUCT['id'])
-        expect(group(modal, 'Scheitlänge (optional)').locator('select')).to_have_value('33')
+        modal.locator('#reservationProductSelect').select_option(PRODUCT['id'])
+        expect(modal.locator('#reservationProductLogLength')).to_have_value('33')
         group(modal, 'Kunde (optional)').locator('select').select_option(CUSTOMER['id'])
-        expect(group(modal, 'Scheitlänge (optional)').locator('select')).to_have_value('50')
+        expect(modal.locator('#reservationProductLogLength')).to_have_value('50')
         modal.locator('.modal-close').click()
 
         future = (datetime.now(timezone.utc) + timedelta(days=3)).isoformat().replace('+00:00', 'Z')
@@ -76,15 +76,18 @@ def run_create_with_reminder(browser):
         nav(page, 'Bestellungen')
         page.get_by_role('button', name='Reservieren').click()
         modal = page.locator('.modal-overlay:visible')
-        group(modal, 'Produkt *').locator('select').select_option(PRODUCT['id'])
-        group(modal, 'Menge *').locator('input').fill('2')
+        modal.locator('#reservationProductSelect').select_option(PRODUCT['id'])
+        modal.locator('#reservationProductQuantity').fill('2')
         group(modal, 'Kunde (optional)').locator('select').select_option(CUSTOMER['id'])
-        assert group(modal, 'Scheitlänge (optional)').locator('select').input_value() == '50'
+        assert modal.locator('#reservationProductLogLength').input_value() == '50'
+        modal.get_by_role('button', name='Hinzufügen').click()
         reminder = (datetime.now() + timedelta(days=2)).strftime('%Y-%m-%dT%H:%M')
         group(modal, 'Erinnerung (optional)').locator('input').fill(reminder)
         modal.locator('button[type="submit"]').click()
         expect(modal).to_have_count(0)
         saved = reservations(page)[0]
+        assert saved['items'][0]['productId'] == PRODUCT['id'], saved
+        assert saved['items'][0]['quantity'] == 2, saved
         assert saved['reminderAt'], saved
         assert saved.get('reminderDismissed') is False, saved
         parsed = datetime.fromisoformat(saved['reminderAt'].replace('Z', '+00:00'))
@@ -221,6 +224,45 @@ def run_mobile_layout(browser):
         ctx.close()
 
 
+def run_multi_product_reservation(browser):
+    p2 = dict(PRODUCT, id='prod-2', name='Fichte ofenfertig', woodType='Fichte', wood_type='Fichte',
+              logLength=25, quantity=6, initial_quantity=6, quantity_splits={'25': {'quantity': 6}})
+    ctx, page, dialogs, errors = open_page(browser, make_seed([PRODUCT, p2], [CUSTOMER]))
+    try:
+        nav(page, 'Bestellungen')
+        page.get_by_role('button', name='Reservieren').click()
+        modal = page.locator('.modal-overlay:visible')
+        group(modal, 'Kunde (optional)').locator('select').select_option(CUSTOMER['id'])
+        modal.locator('#reservationProductSelect').select_option(PRODUCT['id'])
+        modal.locator('#reservationProductQuantity').fill('2')
+        modal.get_by_role('button', name='Hinzufügen').click()
+        modal.locator('#reservationProductSelect').select_option(p2['id'])
+        modal.locator('#reservationProductQuantity').fill('1.5')
+        modal.locator('#reservationProductLogLength').select_option('25')
+        modal.get_by_role('button', name='Hinzufügen').click()
+        expect(modal.locator('.reservation-items-editor .order-item-row')).to_have_count(2)
+        modal.locator('button[type="submit"]').click()
+        expect(modal).to_have_count(0)
+
+        saved = reservations(page)[0]
+        assert [item['productId'] for item in saved['items']] == [PRODUCT['id'], p2['id']], saved
+        assert [item['quantity'] for item in saved['items']] == [2, 1.5], saved
+
+        nav(page, 'Übersicht')
+        row = page.locator('.reservation-dashboard-card .reservation-row').first
+        expect(row).to_contain_text(PRODUCT['name'])
+        expect(row).to_contain_text(p2['name'])
+        expect(row).to_contain_text('1.5 RM')
+
+        row.get_by_role('button', name='→ Bestellung').click()
+        order_modal = page.locator('.modal-overlay:visible')
+        expect(order_modal.locator('.order-items-editor .order-item-row')).to_have_count(2)
+        expect(order_modal.locator('.order-items-editor')).to_contain_text(p2['name'])
+        assert not errors, errors
+    finally:
+        ctx.close()
+
+
 if __name__ == '__main__':
     with sync_playwright() as playwright:
         browser = playwright.firefox.launch(headless=True, executable_path=EXE, env=ENV)
@@ -239,5 +281,7 @@ if __name__ == '__main__':
             print('PASS: Kunden-Erinnerung funktioniert als In-App-Meldung')
             run_mobile_layout(browser)
             print('PASS: Erinnerung und Kundenreservierungen mobil ohne Überlauf')
+            run_multi_product_reservation(browser)
+            print('PASS: Reservierung mit mehreren Produkten und Umwandlung')
         finally:
             browser.close()
