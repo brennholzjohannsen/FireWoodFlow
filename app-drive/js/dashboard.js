@@ -206,9 +206,17 @@ createApp({
                 quantity: 1,
                 unit: 'RM',
                 logLength: '',
-                note: ''
+                note: '',
+                reminderAt: ''
             },
             pendingConvertReservationId: null,
+
+            // In-App-Erinnerungen (Reservierungen)
+            currentTime: Date.now(),
+            reminderTimer: null,
+            showReservationReminderModal: false,
+            reminderReservationId: null,
+            reminderInput: '',
             
             // Scheitlängen-Aufteilung
             selectedLogLengthForSplit: '',
@@ -906,43 +914,7 @@ createApp({
 
         // Nächste Bestellung vorhersagen
         nextOrderPrediction() {
-            if (!this.selectedCustomer) return null;
-            
-            const customerOrders = this.orders
-                .filter(o => o.customerId === this.selectedCustomer.id && o.status !== 'storniert')
-                .sort((a, b) => new Date(a.deliveryDate) - new Date(b.deliveryDate));
-            
-            if (customerOrders.length < 2) return null;
-            
-            // Durchschnittlichen Abstand zwischen Bestellungen berechnen
-            const intervals = [];
-            for (let i = 1; i < customerOrders.length; i++) {
-                const daysDiff = (new Date(customerOrders[i].deliveryDate) - new Date(customerOrders[i-1].deliveryDate)) / (1000 * 60 * 60 * 24);
-                intervals.push(daysDiff);
-            }
-            
-            const avgInterval = intervals.reduce((sum, i) => sum + i, 0) / intervals.length;
-            
-            // Letzte Bestellung
-            const lastOrder = customerOrders[customerOrders.length - 1];
-            const lastOrderDate = new Date(lastOrder.deliveryDate);
-            
-            // Voraussichtlicher nächster Termin
-            const predictedDate = new Date(lastOrderDate);
-            predictedDate.setDate(predictedDate.getDate() + Math.round(avgInterval));
-            
-            // Erinnerungsd datum (basierend auf reminderSettings)
-            const reminderDays = this.reminderSettings.daysBeforeReminder || 30;
-            const reminderDate = new Date(predictedDate);
-            reminderDate.setDate(reminderDate.getDate() - reminderDays);
-            
-            return {
-                avgIntervalDays: Math.round(avgInterval),
-                lastOrderDate,
-                predictedDate,
-                reminderDate,
-                shouldRemindNow: new Date() >= reminderDate && new Date() < predictedDate
-            };
+            return this.customerNextOrderPrediction(this.selectedCustomer);
         },
 
         // Treue-Rabatt Empfehlung
@@ -1005,6 +977,9 @@ createApp({
             
             const messages = {
                 reminder: () => {
+                    if (!prediction) {
+                        return `Hallo ${this.selectedCustomer.name}! 👋%0A%0AEs ist wieder soweit – die nächste Brennholz-Bestellung steht an!%0A%0AWollen wir eine Lieferung planen? Einfach antworten! 🔥`;
+                    }
                     const dateStr = prediction.predictedDate.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
                     return `Hallo ${this.selectedCustomer.name}! 👋%0A%0AEs ist wieder soweit – die nächste Brennholz-Bestellung steht an! Basierend auf Ihren bisherigen Bestellungen empfehlen wir eine Lieferung am ${dateStr}.%0A%0AWollen wir das so planen? Einfach antworten! 🔥`;
                 },
@@ -1222,6 +1197,40 @@ createApp({
             return Math.max(0, verfuegbarInUnit).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' ' + this.newReservation.unit;
         },
 
+        selectedCustomerReservations() {
+            if (!this.selectedCustomer) return [];
+            return this.reservations
+                .filter(r => r.customerId === this.selectedCustomer.id)
+                .sort((a, b) => {
+                    if ((a.status === 'offen') !== (b.status === 'offen')) return a.status === 'offen' ? -1 : 1;
+                    return new Date(b.createdAt) - new Date(a.createdAt);
+                });
+        },
+
+        dueReservationReminders() {
+            const now = this.currentTime || Date.now();
+            return this.reservations
+                .filter(r => r.status === 'offen' && r.reminderAt && !r.reminderDismissed
+                    && new Date(r.reminderAt).getTime() <= now)
+                .sort((a, b) => new Date(a.reminderAt) - new Date(b.reminderAt));
+        },
+
+        dueCustomerOrderReminders() {
+            return this.customers.map(customer => {
+                if (!customer.reminderEnabled) return null;
+                const prediction = this.customerNextOrderPrediction(customer);
+                if (!prediction || !prediction.shouldRemindNow) return null;
+                const key = `${customer.id}|${prediction.predictedDate.toISOString().slice(0, 10)}`;
+                if (customer.reminderDismissedFor === key) return null;
+                return { key, customer, prediction };
+            }).filter(Boolean);
+        },
+
+        reminderReservation() {
+            if (!this.reminderReservationId) return null;
+            return this.reservations.find(r => r.id === this.reminderReservationId) || null;
+        },
+
     },
 
     watch: {
@@ -1250,9 +1259,20 @@ createApp({
         }
     },
 
+    beforeUnmount() {
+        if (this.reminderTimer) {
+            clearInterval(this.reminderTimer);
+            this.reminderTimer = null;
+        }
+    },
+
     async mounted() {
         // Drive Edition: Kein Login — Daten kommen aus localStorage,
         // ggf. angereichert mit neueren Daten aus Google Drive.
+        this.currentTime = Date.now();
+        this.reminderTimer = setInterval(() => {
+            this.currentTime = Date.now();
+        }, 1000);
         this.loadCompanySettings();
         this.loadStorageLocations();
         this.initWeekStart();
@@ -2849,11 +2869,95 @@ createApp({
             this.showEditCustomer = true;
         },
 
+        // Nächste Bestellung eines Kunden vorhersagen (auch außerhalb der Detailansicht)
+        customerNextOrderPrediction(customer) {
+            if (!customer) return null;
+
+            const customerOrders = this.orders
+                .filter(o => o.customerId === customer.id && o.status !== 'storniert')
+                .sort((a, b) => new Date(a.deliveryDate) - new Date(b.deliveryDate));
+
+            if (customerOrders.length < 2) return null;
+
+            const intervals = [];
+            for (let i = 1; i < customerOrders.length; i++) {
+                const daysDiff = (new Date(customerOrders[i].deliveryDate) - new Date(customerOrders[i - 1].deliveryDate)) / (1000 * 60 * 60 * 24);
+                intervals.push(daysDiff);
+            }
+            const avgInterval = intervals.reduce((sum, i) => sum + i, 0) / intervals.length;
+
+            const lastOrder = customerOrders[customerOrders.length - 1];
+            const lastOrderDate = new Date(lastOrder.deliveryDate);
+            const predictedDate = new Date(lastOrderDate);
+            predictedDate.setDate(predictedDate.getDate() + Math.round(avgInterval));
+
+            const customerDays = Number(customer.reminderDaysBefore);
+            const reminderDays = Number.isFinite(customerDays) && customerDays > 0
+                ? customerDays
+                : (this.reminderSettings.daysBeforeReminder || 30);
+            const reminderDate = new Date(predictedDate);
+            reminderDate.setDate(reminderDate.getDate() - reminderDays);
+
+            return {
+                avgIntervalDays: Math.round(avgInterval),
+                lastOrderDate,
+                predictedDate,
+                reminderDate,
+                shouldRemindNow: new Date() >= reminderDate && new Date() < predictedDate
+            };
+        },
+
+        customerReminderSettings(customer) {
+            return {
+                enabled: !!customer?.reminderEnabled,
+                daysBeforeReminder: Number(customer?.reminderDaysBefore) || 30,
+                viaWhatsApp: customer?.reminderViaWhatsApp !== false,
+                viaEmail: false,
+                customMessage: ''
+            };
+        },
+
         showCustomerDetails(customer) {
             // Kunden-Detailansicht öffnen
             this.selectedCustomer = customer;
+            this.reminderSettings = this.customerReminderSettings(customer);
             this.customerOrdersFilter = 'all';
             this.showCustomerDetailsModal = true;
+        },
+
+        saveCustomerReminderSettings() {
+            const customer = this.selectedCustomer;
+            if (!customer) return;
+            const index = this.customers.findIndex(c => c.id === customer.id);
+            if (index === -1) return;
+            const updated = {
+                ...this.customers[index],
+                reminderEnabled: !!this.reminderSettings.enabled,
+                reminderDaysBefore: Number(this.reminderSettings.daysBeforeReminder) || 30,
+                reminderViaWhatsApp: this.reminderSettings.viaWhatsApp !== false,
+                updatedAt: new Date().toISOString()
+            };
+            const updatedCustomers = [...this.customers];
+            updatedCustomers[index] = updated;
+            this.customers = updatedCustomers;
+            this.selectedCustomer = updated;
+            this.saveCustomers();
+        },
+
+        dismissCustomerOrderReminder(item) {
+            if (!item?.customer) return;
+            const index = this.customers.findIndex(c => c.id === item.customer.id);
+            if (index === -1) return;
+            const updated = {
+                ...this.customers[index],
+                reminderDismissedFor: item.key,
+                updatedAt: new Date().toISOString()
+            };
+            const updatedCustomers = [...this.customers];
+            updatedCustomers[index] = updated;
+            this.customers = updatedCustomers;
+            if (this.selectedCustomer?.id === updated.id) this.selectedCustomer = updated;
+            this.saveCustomers();
         },
 
         getStatusLabel(status) {
@@ -3755,6 +3859,9 @@ createApp({
                 quantity: parseFloat(r.quantity) || 0,
                 unit: r.unit || 'RM',
                 note: r.note || '',
+                reminderAt: r.reminderAt || r.reminder_at || null,
+                reminderDismissed: !!(r.reminderDismissed ?? r.reminder_dismissed),
+                reminderDismissedAt: r.reminderDismissedAt || r.reminder_dismissed_at || null,
                 status: r.status || 'offen',
                 convertedOrderId: r.convertedOrderId || r.converted_order_id || null,
                 createdAt: r.createdAt || r.created_at || new Date().toISOString(),
@@ -3797,8 +3904,65 @@ createApp({
                 quantity: 1,
                 unit: 'RM',
                 logLength: '',
-                note: ''
+                note: '',
+                reminderAt: ''
             };
+        },
+
+        reservationCustomer(reservation) {
+            if (!reservation?.customerId) return null;
+            return this.customers.find(c => c.id === reservation.customerId) || null;
+        },
+
+        openReservationsForCustomer(customer) {
+            if (!customer) return 0;
+            return this.reservations.filter(r => r.customerId === customer.id && r.status === 'offen').length;
+        },
+
+        reservationStatusLabel(status) {
+            if (status === 'umgewandelt') return '→ Bestellung';
+            if (status === 'storniert') return 'Freigegeben';
+            return 'Offen';
+        },
+
+        formatReminderDateTime(value) {
+            if (!value) return '';
+            const date = new Date(value);
+            if (Number.isNaN(date.getTime())) return '';
+            return date.toLocaleString('de-DE', {
+                day: '2-digit', month: '2-digit', year: 'numeric',
+                hour: '2-digit', minute: '2-digit'
+            }) + ' Uhr';
+        },
+
+        toDatetimeLocalValue(value) {
+            const date = new Date(value);
+            if (Number.isNaN(date.getTime())) return '';
+            const pad = n => String(n).padStart(2, '0');
+            return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+        },
+
+        parseReminderInput(value) {
+            if (!value) return null;
+            const date = new Date(value);
+            if (Number.isNaN(date.getTime())) {
+                alert('Bitte gib einen gültigen Erinnerungszeitpunkt ein.');
+                return undefined;
+            }
+            if (date.getTime() <= Date.now()) {
+                alert('Der Erinnerungszeitpunkt muss in der Zukunft liegen.');
+                return undefined;
+            }
+            return date.toISOString();
+        },
+
+        onReservationCustomerChange() {
+            const customer = this.newReservation.customerId
+                ? this.customers.find(c => c.id === this.newReservation.customerId)
+                : null;
+            if (customer) {
+                this.newReservation.logLength = this.customerOrderLogLength(customer);
+            }
         },
 
         openReservationModal() {
@@ -3820,8 +3984,64 @@ createApp({
             const product = this.products.find(p => p.id === this.newReservation.productId);
             if (product) {
                 this.newReservation.unit = product.unit || 'RM';
-                this.newReservation.logLength = product.logLength || '';
+                const customer = this.newReservation.customerId
+                    ? this.customers.find(c => c.id === this.newReservation.customerId)
+                    : null;
+                this.newReservation.logLength = customer
+                    ? this.customerOrderLogLength(customer)
+                    : (product.logLength || '');
             }
+        },
+
+        openReservationReminderModal(reservation) {
+            if (!reservation || reservation.status !== 'offen') return;
+            this.reminderReservationId = reservation.id;
+            this.reminderInput = this.toDatetimeLocalValue(reservation.reminderAt);
+            this.showReservationReminderModal = true;
+        },
+
+        saveReservationReminder() {
+            const reservation = this.reminderReservation;
+            if (!reservation) return;
+            const reminderAt = this.parseReminderInput(this.reminderInput);
+            if (reminderAt === undefined) return;
+            if (!reminderAt) {
+                alert('Bitte wähle einen Erinnerungszeitpunkt aus.');
+                return;
+            }
+            reservation.reminderAt = reminderAt;
+            reservation.reminderDismissed = false;
+            reservation.reminderDismissedAt = null;
+            reservation.updatedAt = new Date().toISOString();
+            this.saveReservations();
+            this.currentTime = Date.now();
+            this.showReservationReminderModal = false;
+            this.reminderReservationId = null;
+            this.reminderInput = '';
+            alert('✓ Erinnerung gespeichert.');
+        },
+
+        removeReservationReminder() {
+            const reservation = this.reminderReservation;
+            if (!reservation) return;
+            reservation.reminderAt = null;
+            reservation.reminderDismissed = false;
+            reservation.reminderDismissedAt = null;
+            reservation.updatedAt = new Date().toISOString();
+            this.saveReservations();
+            this.showReservationReminderModal = false;
+            this.reminderReservationId = null;
+            this.reminderInput = '';
+            alert('✓ Erinnerung entfernt.');
+        },
+
+        dismissReservationReminder(reservation) {
+            const target = this.reservations.find(r => r.id === reservation.id);
+            if (!target) return;
+            target.reminderDismissed = true;
+            target.reminderDismissedAt = new Date().toISOString();
+            target.updatedAt = new Date().toISOString();
+            this.saveReservations();
         },
 
         async submitReservation() {
@@ -3848,6 +4068,12 @@ createApp({
             const customer = this.newReservation.customerId
                 ? this.customers.find(c => c.id === this.newReservation.customerId)
                 : null;
+
+            let reminderAt = null;
+            if (this.newReservation.reminderAt) {
+                reminderAt = this.parseReminderInput(this.newReservation.reminderAt);
+                if (reminderAt === undefined) return;
+            }
             
             const reservation = {
                 id: crypto.randomUUID(),
@@ -3861,6 +4087,9 @@ createApp({
                 quantity: menge,
                 unit: this.newReservation.unit,
                 note: (this.newReservation.note || '').trim(),
+                reminderAt: reminderAt,
+                reminderDismissed: false,
+                reminderDismissedAt: null,
                 status: 'offen',
                 createdAt: new Date().toISOString(),
                 updatedAt: new Date().toISOString()
@@ -3868,6 +4097,7 @@ createApp({
             
             this.reservations.push(reservation);
             this.saveReservations();
+            this.currentTime = Date.now();
             this.showAddReservation = false;
             this.resetReservationForm();
             alert('✓ Reservierung angelegt. Die reservierte Menge ist für neue Bestellungen gesperrt.');

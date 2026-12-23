@@ -4764,6 +4764,143 @@ body {
     overflow-wrap: anywhere;
 }
 
+/* ===== Reservierungserinnerungen ===== */
+.customer-reservation-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    background: #F3E8FF;
+    color: #6B21A8;
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 0.72em;
+    font-weight: 700;
+    vertical-align: middle;
+    margin-left: 4px;
+}
+
+.customer-reservations-section {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border-color);
+}
+
+.customer-reservations-section h3 {
+    margin: 0 0 12px 0;
+    font-size: 1.05em;
+    color: var(--text-dark);
+}
+
+.reservation-status-chip {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.74em;
+    font-weight: 700;
+    vertical-align: middle;
+    background: #F3F4F6;
+    color: #374151;
+}
+
+.reservation-status-offen {
+    background: #FEF3C7;
+    color: #92400E;
+}
+
+.reservation-status-umgewandelt {
+    background: #DCFCE7;
+    color: #166534;
+}
+
+.reservation-reminder-meta {
+    font-size: 0.82em;
+    color: #92400E;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.btn-reserve-reminder {
+    background: #FEF3C7;
+    color: #92400E;
+    border: 1px solid #FCD34D;
+}
+
+.btn-reserve-reminder:hover {
+    background: #FDE68A;
+}
+
+.btn-reminder-done {
+    background: #DCFCE7;
+    color: #166534;
+    border: 1px solid #86EFAC;
+}
+
+.reservation-reminder-stack {
+    position: fixed;
+    top: 76px;
+    right: 16px;
+    z-index: 1900;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: min(400px, calc(100vw - 32px));
+    max-height: calc(100vh - 100px);
+    overflow-y: auto;
+}
+
+.reservation-reminder-alert {
+    background: #FFFBEB;
+    border: 2px solid #F59E0B;
+    border-left-width: 6px;
+    border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+    padding: 14px 16px;
+    color: var(--text-dark);
+    font-size: 0.9em;
+}
+
+.reservation-reminder-title {
+    font-weight: 800;
+    color: #92400E;
+    margin-bottom: 6px;
+    font-size: 1.02em;
+}
+
+.reservation-reminder-body {
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.reservation-reminder-note,
+.reservation-reminder-contact {
+    margin-top: 6px;
+    font-size: 0.9em;
+    overflow-wrap: anywhere;
+}
+
+.reservation-reminder-contact a {
+    color: #92400E;
+    font-weight: 700;
+}
+
+.reservation-reminder-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+@media (max-width: 768px) {
+    .reservation-reminder-stack {
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        width: auto;
+        max-height: 70vh;
+    }
+}
+
 @media (max-width: 768px) {
     .reservation-row {
         flex-direction: column;

@@ -73,6 +73,42 @@
             </div>
         </nav>
 
+        <!-- In-App-Erinnerungen für fällige Reservierungen und Kunden -->
+        <div v-if="dueReservationReminders.length > 0 || dueCustomerOrderReminders.length > 0" class="reservation-reminder-stack" aria-live="assertive">
+            <div v-for="r in dueReservationReminders" :key="'reminder-' + r.id" class="reservation-reminder-alert" role="alert">
+                <div class="reservation-reminder-title">⏰ Erinnerung: Reservierung prüfen</div>
+                <div class="reservation-reminder-body">
+                    Bitte bei <strong>{{ r.customerName || 'ohne Kundenangabe' }}</strong> nachfragen, ob die Reservierung
+                    <strong>{{ r.quantity }} {{ r.unit }} · {{ r.productName }}<template v-if="r.logLength"> ({{ r.logLength }} cm)</template></strong>
+                    in eine Bestellung umgewandelt werden soll.
+                </div>
+                <div v-if="r.note" class="reservation-reminder-note">📝 {{ r.note }}</div>
+                <div v-if="reservationCustomer(r)?.phone" class="reservation-reminder-contact">
+                    📞 <a :href="'tel:' + reservationCustomer(r).phone.replace(/[^0-9+]/g, '')">{{ reservationCustomer(r).phone }}</a>
+                </div>
+                <div class="reservation-reminder-actions">
+                    <button type="button" class="btn-mini btn-reserve-convert" @click="convertReservationToOrder(r)">→ Bestellung</button>
+                    <button type="button" class="btn-mini btn-reserve-reminder" @click="openReservationReminderModal(r)">⏰ Zeit ändern</button>
+                    <button type="button" class="btn-mini btn-reserve-release" @click="cancelReservation(r)">Freigeben</button>
+                    <button type="button" class="btn-mini btn-reminder-done" @click="dismissReservationReminder(r)">✓ Erledigt</button>
+                </div>
+            </div>
+            <div v-for="item in dueCustomerOrderReminders" :key="'customer-reminder-' + item.key" class="reservation-reminder-alert customer-reminder-alert" role="alert">
+                <div class="reservation-reminder-title">⏰ Erinnerung: Nächste Bestellung anfragen</div>
+                <div class="reservation-reminder-body">
+                    Bei <strong>{{ item.customer.name }}</strong> nachfragen, ob eine neue Brennholz-Bestellung geplant werden soll.
+                    Voraussichtlicher Termin: <strong>{{ formatDate(item.prediction.predictedDate) }}</strong>.
+                </div>
+                <div v-if="item.customer.phone" class="reservation-reminder-contact">
+                    📞 <a :href="'tel:' + item.customer.phone.replace(/[^0-9+]/g, '')">{{ item.customer.phone }}</a>
+                </div>
+                <div class="reservation-reminder-actions">
+                    <button type="button" class="btn-mini btn-reserve-convert" @click="showCustomerDetails(item.customer)">Details öffnen</button>
+                    <button type="button" class="btn-mini btn-reminder-done" @click="dismissCustomerOrderReminder(item)">✓ Erledigt</button>
+                </div>
+            </div>
+        </div>
+
         <!-- Main Content Area -->
         <main class="main-content">
             
@@ -186,8 +222,10 @@
                             <div class="reservation-info">
                                 <span class="reservation-customer">{{ r.customerName || 'Ohne Kundenangabe' }}</span>
                                 <span class="reservation-product">{{ r.quantity }} {{ r.unit }} · {{ r.productName }}<template v-if="r.logLength"> ({{ r.logLength }} cm)</template></span>
+                                <span v-if="r.reminderAt" class="reservation-reminder-meta">⏰ {{ formatReminderDateTime(r.reminderAt) }}<template v-if="r.reminderDismissed"> (erledigt)</template></span>
                             </div>
                             <div class="reservation-actions">
+                                <button class="btn-mini btn-reserve-reminder" @click="openReservationReminderModal(r)" title="Erinnerung für diese Reservierung">⏰ {{ r.reminderAt ? 'Erinnerung' : 'Erinnern' }}</button>
                                 <button class="btn-mini btn-reserve-convert" @click="convertReservationToOrder(r)" title="Reservierung in Bestellung umwandeln">→ Bestellung</button>
                                 <button class="btn-mini btn-reserve-release" @click="cancelReservation(r)" title="Reservierung freigeben (Menge wieder verfügbar)">Freigeben</button>
                             </div>
@@ -340,7 +378,7 @@
 
                     <div v-for="customer in filteredCustomers" :key="customer.id" class="customer-card">
                         <div class="customer-header">
-                            <h3>{{ customer.name }}</h3>
+                            <h3>{{ customer.name }} <span v-if="openReservationsForCustomer(customer)" class="customer-reservation-badge" title="Offene Reservierungen">🔒 {{ openReservationsForCustomer(customer) }}</span></h3>
                             <button type="button" class="btn-edit customer-action-toggle" :aria-expanded="expandedCustomerId === customer.id"
                                 @click="toggleCustomerActions(customer.id)">Aktion <span aria-hidden="true">{{ expandedCustomerId === customer.id ? '▴' : '▾' }}</span></button>
                         </div>
@@ -400,8 +438,10 @@
                         <div class="reservation-info">
                             <span class="reservation-customer">{{ r.customerName || 'Ohne Kundenangabe' }}</span>
                             <span class="reservation-product">{{ r.quantity }} {{ r.unit }} · {{ r.productName }}<template v-if="r.logLength"> ({{ r.logLength }} cm)</template></span>
+                            <span v-if="r.reminderAt" class="reservation-reminder-meta">⏰ {{ formatReminderDateTime(r.reminderAt) }}<template v-if="r.reminderDismissed"> (erledigt)</template></span>
                         </div>
                         <div class="reservation-actions">
+                            <button class="btn-mini btn-reserve-reminder" @click="openReservationReminderModal(r)" title="Erinnerung für diese Reservierung">⏰ {{ r.reminderAt ? 'Erinnerung' : 'Erinnern' }}</button>
                             <button class="btn-mini btn-reserve-convert" @click="convertReservationToOrder(r)" title="Reservierung in Bestellung umwandeln">→ Bestellung</button>
                             <button class="btn-mini btn-reserve-release" @click="cancelReservation(r)" title="Reservierung freigeben (Menge wieder verfügbar)">Freigeben</button>
                         </div>
@@ -1742,8 +1782,10 @@
                             <div class="reservation-info">
                                 <span class="reservation-customer">{{ r.customerName || 'Ohne Kundenangabe' }}</span>
                                 <span class="reservation-product">{{ r.quantity }} {{ r.unit }}<template v-if="r.logLength"> · {{ r.logLength }} cm</template><template v-if="r.note"> · {{ r.note }}</template></span>
+                                <span v-if="r.reminderAt" class="reservation-reminder-meta">⏰ {{ formatReminderDateTime(r.reminderAt) }}<template v-if="r.reminderDismissed"> (erledigt)</template></span>
                             </div>
                             <div class="reservation-actions">
+                                <button class="btn-mini btn-reserve-reminder" @click="openReservationReminderModal(r)" title="Erinnerung für diese Reservierung">⏰ {{ r.reminderAt ? 'Erinnerung' : 'Erinnern' }}</button>
                                 <button class="btn-mini btn-reserve-convert" @click="convertReservationToOrder(r)">→ Bestellung</button>
                                 <button class="btn-mini btn-reserve-release" @click="cancelReservation(r)">Freigeben</button>
                             </div>
@@ -1833,7 +1875,7 @@
                     <p class="field-hint" v-if="newReservation.productId" style="margin-top: -8px; margin-bottom: 12px;">Verfügbar: {{ reservationVerfuegbarText }}</p>
                     <div class="form-group">
                         <label>Kunde (optional)</label>
-                        <select v-model="newReservation.customerId" class="select-input">
+                        <select v-model="newReservation.customerId" @change="onReservationCustomerChange" class="select-input">
                             <option value="">— ohne Kundenkontext —</option>
                             <option v-for="c in customers" :key="c.id" :value="c.id">{{ c.name }}</option>
                         </select>
@@ -1850,10 +1892,35 @@
                         </select>
                     </div>
                     <div class="form-group">
+                        <label>Erinnerung (optional)</label>
+                        <input type="datetime-local" v-model="newReservation.reminderAt" class="select-input">
+                        <p class="field-hint">Zu diesem Zeitpunkt zeigt die App eine Meldung, um beim Kunden nachzufragen, ob die Reservierung in eine Bestellung umgewandelt werden soll.</p>
+                    </div>
+                    <div class="form-group">
                         <label>Notiz (optional)</label>
                         <textarea v-model="newReservation.note" rows="2" placeholder="z. B. Abholung im Herbst, Anzahlung zugesagt"></textarea>
                     </div>
                     <button type="submit" class="btn-submit">🔒 Reservierung anlegen</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Reservation Reminder Modal -->
+        <div class="modal-overlay" v-if="showReservationReminderModal" @click="showReservationReminderModal = false">
+            <div class="modal-content" @click.stop>
+                <button class="modal-close" @click="showReservationReminderModal = false">&times;</button>
+                <h2>⏰ Erinnerung für Reservierung</h2>
+                <p class="field-hint" v-if="reminderReservation">
+                    {{ reminderReservation.customerName || 'Ohne Kundenangabe' }} · {{ reminderReservation.quantity }} {{ reminderReservation.unit }} · {{ reminderReservation.productName }}
+                </p>
+                <form @submit.prevent="saveReservationReminder">
+                    <div class="form-group">
+                        <label>Erinnerungszeitpunkt *</label>
+                        <input type="datetime-local" v-model="reminderInput" class="select-input" required>
+                        <p class="field-hint">Die App zeigt zu diesem Zeitpunkt eine Meldung mit der Frage, ob die Reservierung in eine Bestellung umgewandelt werden soll.</p>
+                    </div>
+                    <button type="submit" class="btn-submit">Erinnerung speichern</button>
+                    <button v-if="reminderReservation && reminderReservation.reminderAt" type="button" class="btn-delete" style="margin-top: 10px;" @click="removeReservationReminder">Erinnerung entfernen</button>
                 </form>
             </div>
         </div>
@@ -2572,7 +2639,7 @@
                     <div class="section-header">
                         <h3>⏰ Erinnerungen</h3>
                         <label class="toggle-switch-inline">
-                            <input type="checkbox" v-model="reminderSettings.enabled" class="toggle-checkbox">
+                            <input type="checkbox" v-model="reminderSettings.enabled" class="toggle-checkbox" @change="saveCustomerReminderSettings">
                             <span class="toggle-slider"></span>
                             <span class="toggle-label-text">{{ reminderSettings.enabled ? 'Aktiviert' : 'Deaktiviert' }}</span>
                         </label>
@@ -2581,7 +2648,7 @@
                     <div class="settings-content" v-if="reminderSettings.enabled">
                         <div class="setting-row">
                             <label class="setting-label">Erinnerung senden</label>
-                            <select v-model.number="reminderSettings.daysBeforeReminder" class="setting-select">
+                            <select v-model.number="reminderSettings.daysBeforeReminder" class="setting-select" @change="saveCustomerReminderSettings">
                                 <option value="14">2 Wochen vorher</option>
                                 <option value="21">3 Wochen vorher</option>
                                 <option value="30">1 Monat vorher</option>
@@ -2615,6 +2682,36 @@
                                 <button @click="openWhatsApp('seasonal')" class="btn-test secondary">
                                     🍂 Saison-Start
                                 </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Reservierungen des Kunden -->
+                <div class="customer-reservations-section" v-if="selectedCustomer">
+                    <h3>🔒 Reservierungen</h3>
+                    <div v-if="selectedCustomerReservations.length === 0" class="empty-state">
+                        <p>Keine Reservierungen vorhanden</p>
+                    </div>
+                    <div v-else class="reservation-rows">
+                        <div v-for="r in selectedCustomerReservations" :key="r.id" class="reservation-row">
+                            <div class="reservation-info">
+                                <span class="reservation-customer">
+                                    {{ r.productName }}
+                                    <span class="reservation-status-chip" :class="'reservation-status-' + r.status">{{ reservationStatusLabel(r.status) }}</span>
+                                </span>
+                                <span class="reservation-product">
+                                    {{ r.quantity }} {{ r.unit }}<template v-if="r.logLength"> · {{ r.logLength }} cm</template>
+                                </span>
+                                <span v-if="r.note" class="reservation-product">📝 {{ r.note }}</span>
+                                <span v-if="r.reminderAt && r.status === 'offen'" class="reservation-reminder-meta">
+                                    ⏰ {{ formatReminderDateTime(r.reminderAt) }}<template v-if="r.reminderDismissed"> (erledigt)</template>
+                                </span>
+                            </div>
+                            <div class="reservation-actions" v-if="r.status === 'offen'">
+                                <button type="button" class="btn-mini btn-reserve-reminder" @click="openReservationReminderModal(r)">⏰ {{ r.reminderAt ? 'Erinnerung' : 'Erinnern' }}</button>
+                                <button type="button" class="btn-mini btn-reserve-convert" @click="convertReservationToOrder(r)">→ Bestellung</button>
+                                <button type="button" class="btn-mini btn-reserve-release" @click="cancelReservation(r)">Freigeben</button>
                             </div>
                         </div>
                     </div>
