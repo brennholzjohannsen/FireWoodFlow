@@ -211,6 +211,7 @@ createApp({
                 reminderAt: ''
             },
             pendingConvertReservationId: null,
+            editingReservationId: null,
 
             // In-App-Erinnerungen (Reservierungen)
             currentTime: Date.now(),
@@ -1195,7 +1196,7 @@ createApp({
         reservationVerfuegbarText() {
             const p = this.products.find(pp => pp.id === this.newReservation.productId);
             if (!p) return '';
-            const restInProduktEinheit = Math.max(0, this.verfuegbareMenge(p) - this.reservationDraftQuantityForProduct(p.id));
+            const restInProduktEinheit = Math.max(0, this.verfuegbareMenge(p, this.editingReservationId) - this.reservationDraftQuantityForProduct(p.id));
             const verfuegbarInUnit = this.rmInUnit(this.mengeInRM(restInProduktEinheit, p.unit), this.newReservation.unit);
             return Math.max(0, verfuegbarInUnit).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' ' + this.newReservation.unit;
         },
@@ -3946,20 +3947,20 @@ createApp({
         },
 
         // Reservierte Menge eines Produkts (nur offene) in Produkteinheit
-        reservierteMengeFuerProdukt(productId) {
+        reservierteMengeFuerProdukt(productId, excludeReservationId = null) {
             const product = this.products.find(p => p.id === productId);
             if (!product) return 0;
             const produktFaktor = this.toRMFactor(product.unit) || 1;
             return Math.round(this.reservations
-                .filter(r => r.status === 'offen')
+                .filter(r => r.status === 'offen' && r.id !== excludeReservationId)
                 .reduce((sum, r) => sum + this.reservationItems(r)
                     .filter(item => item.productId === productId)
                     .reduce((itemSum, item) => itemSum + (this.mengeInRM(item.quantity, item.unit) / produktFaktor), 0), 0) * 100) / 100;
         },
 
         // Verfügbar = Lagerbestand minus offene Reservierungen (in Produkteinheit)
-        verfuegbareMenge(product) {
-            return Math.max(0, Math.round(((parseFloat(product.quantity) || 0) - this.reservierteMengeFuerProdukt(product.id)) * 100) / 100);
+        verfuegbareMenge(product, excludeReservationId = null) {
+            return Math.max(0, Math.round(((parseFloat(product.quantity) || 0) - this.reservierteMengeFuerProdukt(product.id, excludeReservationId)) * 100) / 100);
         },
 
         // Anhang für Produkt-Selects: ", verfügbar: 8,5 RM" (nur wenn reserviert)
@@ -3970,6 +3971,7 @@ createApp({
         },
 
         resetReservationForm() {
+            this.editingReservationId = null;
             this.newReservation = {
                 productId: '',
                 customerId: '',
@@ -3981,6 +3983,11 @@ createApp({
                 note: '',
                 reminderAt: ''
             };
+        },
+
+        closeReservationModal() {
+            this.showAddReservation = false;
+            this.resetReservationForm();
         },
 
         reservationCustomer(reservation) {
@@ -4057,6 +4064,32 @@ createApp({
             this.showAddReservation = true;
         },
 
+        openEditReservation(reservation) {
+            const source = this.reservations.find(r => r.id === reservation?.id);
+            if (!source) return;
+            if (source.status !== 'offen') {
+                alert('Nur offene Reservierungen können bearbeitet werden.');
+                return;
+            }
+            this.resetReservationForm();
+            const linkedCustomer = source.customerId
+                ? this.customers.find(c => c.id === source.customerId)
+                : null;
+            this.editingReservationId = source.id;
+            this.newReservation = {
+                productId: '',
+                customerId: linkedCustomer ? linkedCustomer.id : '',
+                customerName: linkedCustomer ? (linkedCustomer.name || source.customerName || '') : (source.customerName || ''),
+                quantity: 1,
+                unit: 'RM',
+                logLength: linkedCustomer ? this.customerOrderLogLength(linkedCustomer) : '',
+                items: this.reservationItems(source).map(item => ({ ...item })),
+                note: source.note || '',
+                reminderAt: this.toDatetimeLocalValue(source.reminderAt)
+            };
+            this.showAddReservation = true;
+        },
+
         onReservationProductChange() {
             const product = this.products.find(p => p.id === this.newReservation.productId);
             if (product) {
@@ -4084,10 +4117,10 @@ createApp({
             const unit = this.newReservation.unit || product.unit || 'RM';
             const logLength = this.newReservation.logLength || product.logLength || null;
             const quantityInProductUnit = this.mengeInRM(quantity, unit) / (this.toRMFactor(product.unit) || 1);
-            const verfuegbar = this.verfuegbareMenge(product);
+            const verfuegbar = this.verfuegbareMenge(product, this.editingReservationId);
             const bereitsImFormular = this.reservationDraftQuantityForProduct(product.id);
             if (bereitsImFormular + quantityInProductUnit > verfuegbar + 0.0001) {
-                alert(`❌ Nicht genügend verfügbarer Bestand für "${product.name}":\nLager: ${product.quantity} ${product.unit}\nDavon reserviert: ${this.reservierteMengeFuerProdukt(product.id)} ${product.unit}\nVerfügbar: ${verfuegbar} ${product.unit}\nBereits im Formular: ${bereitsImFormular.toFixed(2)} ${product.unit}`);
+                alert(`❌ Nicht genügend verfügbarer Bestand für "${product.name}":\nLager: ${product.quantity} ${product.unit}\nDavon reserviert: ${this.reservierteMengeFuerProdukt(product.id, this.editingReservationId)} ${product.unit}\nVerfügbar: ${verfuegbar} ${product.unit}\nBereits im Formular: ${bereitsImFormular.toFixed(2)} ${product.unit}`);
                 return;
             }
 
@@ -4209,9 +4242,9 @@ createApp({
 
             for (const [productId, needed] of requestedByProduct.entries()) {
                 const product = this.products.find(p => p.id === productId);
-                const verfuegbar = this.verfuegbareMenge(product);
+                const verfuegbar = this.verfuegbareMenge(product, this.editingReservationId);
                 if (needed > verfuegbar + 0.0001) {
-                    alert(`❌ Nicht genügend verfügbarer Bestand für "${product.name}":\nLager: ${product.quantity} ${product.unit}\nDavon reserviert: ${this.reservierteMengeFuerProdukt(product.id)} ${product.unit}\nVerfügbar: ${verfuegbar} ${product.unit}\nBenötigt: ${needed.toFixed(2)} ${product.unit}`);
+                    alert(`❌ Nicht genügend verfügbarer Bestand für "${product.name}":\nLager: ${product.quantity} ${product.unit}\nDavon reserviert: ${this.reservierteMengeFuerProdukt(product.id, this.editingReservationId)} ${product.unit}\nVerfügbar: ${verfuegbar} ${product.unit}\nBenötigt: ${needed.toFixed(2)} ${product.unit}`);
                     return;
                 }
             }
@@ -4220,10 +4253,40 @@ createApp({
                 ? this.customers.find(c => c.id === this.newReservation.customerId)
                 : null;
 
+            const editingTarget = this.editingReservationId
+                ? this.reservations.find(r => r.id === this.editingReservationId)
+                : null;
+            if (this.editingReservationId && !editingTarget) {
+                alert('Die zu bearbeitende Reservierung wurde nicht gefunden.');
+                return;
+            }
+
             let reminderAt = null;
             if (this.newReservation.reminderAt) {
-                reminderAt = this.parseReminderInput(this.newReservation.reminderAt);
-                if (reminderAt === undefined) return;
+                if (editingTarget && this.toDatetimeLocalValue(editingTarget.reminderAt) === this.newReservation.reminderAt) {
+                    reminderAt = editingTarget.reminderAt || null;
+                } else {
+                    reminderAt = this.parseReminderInput(this.newReservation.reminderAt);
+                    if (reminderAt === undefined) return;
+                }
+            }
+
+            if (editingTarget) {
+                editingTarget.customerId = customer ? customer.id : '';
+                editingTarget.customerName = customer ? customer.name : (this.newReservation.customerName || '').trim();
+                editingTarget.items = items;
+                editingTarget.note = (this.newReservation.note || '').trim();
+                if (reminderAt !== (editingTarget.reminderAt || null)) {
+                    editingTarget.reminderAt = reminderAt;
+                    editingTarget.reminderDismissed = false;
+                    editingTarget.reminderDismissedAt = null;
+                }
+                editingTarget.updatedAt = new Date().toISOString();
+                this.saveReservations();
+                this.currentTime = Date.now();
+                this.closeReservationModal();
+                alert('✓ Reservierung geändert.');
+                return;
             }
 
             const reservation = {
@@ -4243,8 +4306,7 @@ createApp({
             this.reservations.push(reservation);
             this.saveReservations();
             this.currentTime = Date.now();
-            this.showAddReservation = false;
-            this.resetReservationForm();
+            this.closeReservationModal();
             alert('✓ Reservierung angelegt. Die reservierten Mengen sind für neue Bestellungen gesperrt.');
         },
 

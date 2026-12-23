@@ -263,6 +263,53 @@ def run_multi_product_reservation(browser):
         ctx.close()
 
 
+def run_edit_reservation(browser):
+    p2 = dict(PRODUCT, id='prod-2', name='Fichte ofenfertig', woodType='Fichte', wood_type='Fichte',
+              logLength=25, quantity=6, initial_quantity=6, quantity_splits={'25': {'quantity': 6}})
+    future = (datetime.now(timezone.utc) + timedelta(days=5)).isoformat().replace('+00:00', 'Z')
+    reservation = {
+        'id': 'res-edit', 'customerId': CUSTOMER['id'], 'customerName': CUSTOMER['name'],
+        'items': [{
+            'id': 'res-edit-item-1', 'productId': PRODUCT['id'], 'productName': PRODUCT['name'],
+            'woodType': 'Buche', 'logLength': 33, 'productUnit': 'RM', 'quantity': 2, 'unit': 'RM'
+        }],
+        'note': 'Altnotiz', 'reminderAt': future, 'reminderDismissed': False,
+        'status': 'offen', 'createdAt': '2026-12-01T10:00:00Z', 'updatedAt': '2026-12-01T10:00:00Z'
+    }
+    seed = make_seed([PRODUCT, p2], [CUSTOMER], [reservation])
+    ctx, page, dialogs, errors = open_page(browser, seed)
+    try:
+        nav(page, 'Bestellungen')
+        row = page.locator('.reservations-panel .reservation-row').first
+        row.get_by_role('button', name='Bearbeiten').click()
+        modal = page.locator('.modal-overlay:visible')
+        expect(modal.get_by_role('heading', name='🔒 Reservierung bearbeiten')).to_be_visible()
+        item_rows = modal.locator('.reservation-items-editor .order-item-row')
+        expect(item_rows).to_have_count(1)
+        expect(item_rows.first).to_contain_text(PRODUCT['name'])
+        item_rows.first.locator('input[type="number"]').fill('9')
+        expect(group(modal, 'Notiz (optional)').locator('textarea')).to_have_value('Altnotiz')
+        assert group(modal, 'Erinnerung (optional)').locator('input').input_value()
+
+        modal.locator('#reservationProductSelect').select_option(p2['id'])
+        modal.locator('#reservationProductQuantity').fill('1.5')
+        modal.locator('#reservationProductLogLength').select_option('25')
+        modal.get_by_role('button', name='Hinzufügen').click()
+        expect(item_rows).to_have_count(2)
+        modal.locator('button[type="submit"]').click()
+        expect(modal).to_have_count(0)
+
+        saved = reservations(page)[0]
+        assert saved['id'] == 'res-edit' and saved['status'] == 'offen', saved
+        assert [item['productId'] for item in saved['items']] == [PRODUCT['id'], p2['id']], saved
+        assert [item['quantity'] for item in saved['items']] == [9, 1.5], saved
+        assert saved['reminderAt'] == future, saved
+        expect(page.locator('.reservations-panel .reservation-row').first).to_contain_text(p2['name'])
+        assert not errors, errors
+    finally:
+        ctx.close()
+
+
 if __name__ == '__main__':
     with sync_playwright() as playwright:
         browser = playwright.firefox.launch(headless=True, executable_path=EXE, env=ENV)
@@ -283,5 +330,7 @@ if __name__ == '__main__':
             print('PASS: Erinnerung und Kundenreservierungen mobil ohne Überlauf')
             run_multi_product_reservation(browser)
             print('PASS: Reservierung mit mehreren Produkten und Umwandlung')
+            run_edit_reservation(browser)
+            print('PASS: Reservierung nachträglich bearbeiten')
         finally:
             browser.close()

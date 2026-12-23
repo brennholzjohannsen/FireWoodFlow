@@ -225,6 +225,7 @@
                                 <span v-if="r.reminderAt" class="reservation-reminder-meta">⏰ {{ formatReminderDateTime(r.reminderAt) }}<template v-if="r.reminderDismissed"> (erledigt)</template></span>
                             </div>
                             <div class="reservation-actions">
+                                <button class="btn-mini btn-reserve-edit" @click="openEditReservation(r)" title="Reservierung bearbeiten">✏️ Bearbeiten</button>
                                 <button class="btn-mini btn-reserve-reminder" @click="openReservationReminderModal(r)" title="Erinnerung für diese Reservierung">⏰ {{ r.reminderAt ? 'Erinnerung' : 'Erinnern' }}</button>
                                 <button class="btn-mini btn-reserve-convert" @click="convertReservationToOrder(r)" title="Reservierung in Bestellung umwandeln">→ Bestellung</button>
                                 <button class="btn-mini btn-reserve-release" @click="cancelReservation(r)" title="Reservierung freigeben (Menge wieder verfügbar)">Freigeben</button>
@@ -441,6 +442,7 @@
                             <span v-if="r.reminderAt" class="reservation-reminder-meta">⏰ {{ formatReminderDateTime(r.reminderAt) }}<template v-if="r.reminderDismissed"> (erledigt)</template></span>
                         </div>
                         <div class="reservation-actions">
+                            <button class="btn-mini btn-reserve-edit" @click="openEditReservation(r)" title="Reservierung bearbeiten">✏️ Bearbeiten</button>
                             <button class="btn-mini btn-reserve-reminder" @click="openReservationReminderModal(r)" title="Erinnerung für diese Reservierung">⏰ {{ r.reminderAt ? 'Erinnerung' : 'Erinnern' }}</button>
                             <button class="btn-mini btn-reserve-convert" @click="convertReservationToOrder(r)" title="Reservierung in Bestellung umwandeln">→ Bestellung</button>
                             <button class="btn-mini btn-reserve-release" @click="cancelReservation(r)" title="Reservierung freigeben (Menge wieder verfügbar)">Freigeben</button>
@@ -1785,6 +1787,7 @@
                                 <span v-if="r.reminderAt" class="reservation-reminder-meta">⏰ {{ formatReminderDateTime(r.reminderAt) }}<template v-if="r.reminderDismissed"> (erledigt)</template></span>
                             </div>
                             <div class="reservation-actions">
+                                <button class="btn-mini btn-reserve-edit" @click="openEditReservation(r)" title="Reservierung bearbeiten">✏️ Bearbeiten</button>
                                 <button class="btn-mini btn-reserve-reminder" @click="openReservationReminderModal(r)" title="Erinnerung für diese Reservierung">⏰ {{ r.reminderAt ? 'Erinnerung' : 'Erinnern' }}</button>
                                 <button class="btn-mini btn-reserve-convert" @click="convertReservationToOrder(r)">→ Bestellung</button>
                                 <button class="btn-mini btn-reserve-release" @click="cancelReservation(r)">Freigeben</button>
@@ -1843,11 +1846,11 @@
         </div>
 
         <!-- Reservation Modal (Reservierung anlegen, Bestellung erfolgt später) -->
-        <div class="modal-overlay" v-if="showAddReservation" @click="showAddReservation = false">
+        <div class="modal-overlay" v-if="showAddReservation" @click="closeReservationModal()">
             <div class="modal-content" @click.stop>
-                <button class="modal-close" @click="showAddReservation = false">&times;</button>
-                <h2>🔒 Produkte reservieren</h2>
-                <p class="field-hint" style="margin-bottom: 14px;">Die reservierten Mengen bleiben im Lager, sind aber für neue Bestellungen gesperrt. Du kannst mehrere Produkte in einer Reservierung zusammenfassen. Die Bestellung erfolgt später — per „→ Bestellung" wird die Reservierung direkt in eine Bestellung überführt.</p>
+                <button class="modal-close" @click="closeReservationModal()">&times;</button>
+                <h2>{{ editingReservationId ? '🔒 Reservierung bearbeiten' : '🔒 Produkte reservieren' }}</h2>
+                <p class="field-hint" style="margin-bottom: 14px;">{{ editingReservationId ? 'Passe Kunde, Produkte, Mengen, Notiz oder Erinnerung der Reservierung an. Die Verfügbarkeit wird neu geprüft.' : 'Die reservierten Mengen bleiben im Lager, sind aber für neue Bestellungen gesperrt. Du kannst mehrere Produkte in einer Reservierung zusammenfassen. Die Bestellung erfolgt später — per „→ Bestellung" wird die Reservierung direkt in eine Bestellung überführt.' }}</p>
                 <form @submit.prevent="submitReservation">
                     <div class="form-group">
                         <label>Kunde (optional)</label>
@@ -1911,7 +1914,7 @@
                         <label>Notiz (optional)</label>
                         <textarea v-model="newReservation.note" rows="2" placeholder="z. B. Abholung im Herbst, Anzahlung zugesagt"></textarea>
                     </div>
-                    <button type="submit" class="btn-submit">🔒 Reservierung anlegen</button>
+                    <button type="submit" class="btn-submit">{{ editingReservationId ? '✓ Änderungen speichern' : '🔒 Reservierung anlegen' }}</button>
                 </form>
             </div>
         </div>
@@ -2720,6 +2723,7 @@
                                 </span>
                             </div>
                             <div class="reservation-actions" v-if="r.status === 'offen'">
+                                <button type="button" class="btn-mini btn-reserve-edit" @click="openEditReservation(r)">✏️ Bearbeiten</button>
                                 <button type="button" class="btn-mini btn-reserve-reminder" @click="openReservationReminderModal(r)">⏰ {{ r.reminderAt ? 'Erinnerung' : 'Erinnern' }}</button>
                                 <button type="button" class="btn-mini btn-reserve-convert" @click="convertReservationToOrder(r)">→ Bestellung</button>
                                 <button type="button" class="btn-mini btn-reserve-release" @click="cancelReservation(r)">Freigeben</button>

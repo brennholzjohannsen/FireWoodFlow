@@ -4662,6 +4662,17 @@ body {
     color: var(--text-light);
 }
 
+.btn-reserve-edit {
+    background: transparent;
+    border: 1px solid var(--border-color);
+    color: var(--text-dark);
+}
+
+.btn-reserve-edit:hover {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+}
+
 .btn-reserve-release:hover {
     border-color: var(--error-color);
     color: var(--error-color);
