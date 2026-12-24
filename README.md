@@ -277,3 +277,15 @@ Produkte lassen sich **reservieren**, bevor die Bestellung erfolgt — die reser
 - **Bestandsschutz:** Bei Neuer/Bearbeiteter/Schnellbestellung und beim Hinzufügen von Positionen wird geprüft: **verfügbar = Lagerbestand − offene Reservierungen** (in der Produkteinheit umgerechnet). Produkt-Selects zeigen „verfügbar" zusätzlich zum Lagerbestand.
 - **Persistenz/Sync:** Eigene Datendatei `firewoodflow_reservations` (localStorage), Teil des Google-Drive-Snapshots.
 - **E2E-Tests:** `app-drive/tests/test_reservations.py` (Camoufox/Playwright, 52 Checks: Anlegen, Sperrung, Umwandeln, Freigeben, Persistenz, Mobile-Overflow-Sweep). Ausführen: `~/tools/pool-scraper-venv/bin/python3 tests/test_reservations.py` (lokalen Webserver auf Port 8931 aus Repo-Root starten).
+
+
+---
+
+## Firmenname im WhatsApp-Bestätigungstext (24.12.26)
+
+Der Firmenname aus den Einstellungen landet über den Platzhalter `{company_name}` im WhatsApp-Bestätigungstext:
+
+- **Platzhalter:** `{company_name}` wird beim Erzeugen der Nachricht durch den Firmennamen ersetzt (zusätzlich zu `{customer_name}`, `{items}`, `{total}`, …). Die Standardvorlage nutzt ihn an beiden Stellen („Bestellung bei {company_name}" / „Ihr {company_name} Team").
+- **Migration alter Vorlagen:** Wurde der Firmenname früher fest in den Text geschrieben (weil es den Platzhalter noch nicht gab), wird er beim Laden bzw. beim Ändern des Firmennamens automatisch durch `{company_name}` ersetzt. Die Vorlage wird dabei lokal zurückgeschrieben.
+- **Zurücksetzen:** Neuer Button „↺ Vorlage auf Standard zurücksetzen" in den Einstellungen stellt die Standardvorlage (mit `{company_name}`) wieder her.
+- **E2E-Tests:** `app-drive/tests/test_whatsapp_text.py` (9 Checks: Standardvorlage, Migration alter Namen, Namensänderung in den Einstellungen, Reset).

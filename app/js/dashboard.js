@@ -28,7 +28,7 @@ createApp({
             companyAddress: '',
             costPerKm: 1.50,
             roundingMode: 'exact',
-            whatsappConfirmationTemplate: `Hallo {customer_name},\n\nvielen Dank für Ihre Bestellung bei FireWoodFlow!\n\n📦 **Bestellübersicht**:\n{items}\n\n💰 **Gesamtsumme**: {total} (inkl. {delivery_costs} Lieferkosten)\n\n📅 **Lieferdatum**: {delivery_date}\n📍 **Lieferadresse**: {delivery_address}\n\nBei Fragen antworten Sie einfach auf diese Nachricht.\n\nMit freundlichen Grüßen,\nIhr FireWoodFlow Team`,
+            whatsappConfirmationTemplate: `Hallo {customer_name},\n\nvielen Dank für Ihre Bestellung bei {company_name}!\n\n📦 **Bestellübersicht**:\n{items}\n\n💰 **Gesamtsumme**: {total} (inkl. {delivery_costs} Lieferkosten)\n\n📅 **Lieferdatum**: {delivery_date}\n📍 **Lieferadresse**: {delivery_address}\n\nBei Fragen antworten Sie einfach auf diese Nachricht.\n\nMit freundlichen Grüßen,\nIhr {company_name} Team`,
             
             // Inventar-Einstellungen
             inventorySettings: {
@@ -1075,7 +1075,14 @@ createApp({
                 // storageLocations werden jetzt aus Supabase geladen!
                 this.costPerKm = data.costPerKm || 1.50;
                 this.roundingMode = data.roundingMode || 'exact';
-                this.whatsappConfirmationTemplate = data.whatsappConfirmationTemplate || `Hallo {customer_name},\n\nvielen Dank für Ihre Bestellung bei FireWoodFlow!\n\n📦 **Bestellübersicht**:\n{items}\n\n💰 **Gesamtsumme**: {total} (inkl. {delivery_costs} Lieferkosten)\n\n📅 **Lieferdatum**: {delivery_date}\n📍 **Lieferadresse**: {delivery_address}\n\nBei Fragen antworten Sie einfach auf diese Nachricht.\n\nMit freundlichen Grüßen,\nIhr FireWoodFlow Team`;
+                let template = data.whatsappConfirmationTemplate || `Hallo {customer_name},\n\nvielen Dank für Ihre Bestellung bei {company_name}!\n\n📦 **Bestellübersicht**:\n{items}\n\n💰 **Gesamtsumme**: {total} (inkl. {delivery_costs} Lieferkosten)\n\n📅 **Lieferdatum**: {delivery_date}\n📍 **Lieferadresse**: {delivery_address}\n\nBei Fragen antworten Sie einfach auf diese Nachricht.\n\nMit freundlichen Grüßen,\nIhr {company_name} Team`;
+                // Falls der Firmenname früher fest in die Vorlage geschrieben wurde,
+                // durch den Platzhalter ersetzen, damit spätere Namensänderungen greifen.
+                this.whatsappConfirmationTemplate = this.prepareWhatsAppTemplate(template, null);
+                if (this.whatsappConfirmationTemplate !== data.whatsappConfirmationTemplate) {
+                    data.whatsappConfirmationTemplate = this.whatsappConfirmationTemplate;
+                    localStorage.setItem('firewoodflow_company', JSON.stringify(data));
+                }
             }
             
             // Inventar-Einstellungen laden
@@ -1209,6 +1216,18 @@ createApp({
         },
 
         saveCompanySettings() {
+            // Firmenname geändert? Dann den alten Namen in der Vorlage durch den
+            // Platzhalter {company_name} ersetzen, damit der Text mitzieht.
+            try {
+                const previous = JSON.parse(localStorage.getItem('firewoodflow_company') || '{}');
+                const oldName = (previous.name || '').trim();
+                const newName = (this.companyName || '').trim();
+                this.whatsappConfirmationTemplate = this.prepareWhatsAppTemplate(
+                    this.whatsappConfirmationTemplate,
+                    oldName && oldName !== newName ? oldName : null
+                );
+            } catch (e) { /* ignorieren */ }
+
             const data = {
                 name: this.companyName,
                 logo: this.companyLogo,
@@ -3463,6 +3482,28 @@ createApp({
             return customer ? customer.phone : null;
         },
 
+        // Ersetzt einen fest in die Vorlage geschriebenen Firmennamen (alt oder aktuell)
+        // durch den Platzhalter {company_name}, damit Namensänderungen automatisch greifen.
+        prepareWhatsAppTemplate(template, oldName) {
+            let tpl = template || '';
+            if (!tpl || tpl.includes('{company_name}')) return tpl;
+
+            const names = [];
+            if (oldName) names.push(String(oldName).trim());
+            // Veralteter Name in der Standard-Formulierung ("Bestellung bei X!" … "Ihr X Team")
+            const bei = tpl.match(/Bestellung bei ([^!\n]{2,60})!/);
+            const team = tpl.match(/Ihr ([^\n]{2,60}?) Team\b/);
+            if (bei && team && bei[1].trim() === team[1].trim()) names.push(bei[1].trim());
+            names.push(String(this.companyName || '').trim());
+
+            for (const name of names) {
+                if (!name || name.length < 3 || !tpl.includes(name)) continue;
+                const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                tpl = tpl.replace(new RegExp('(?<!\\p{L})' + escaped + '(?!\\p{L})', 'gu'), '{company_name}');
+            }
+            return tpl;
+        },
+
         buildWhatsAppMessage(order, template) {
             // Kunden-Informationen holen
             const customer = this.customers.find(c => c.id === order.customerId);
@@ -3489,7 +3530,9 @@ createApp({
             message = message.replace(/{delivery_address}/g, deliveryAddress);
             // Firmennamen einsetzen (aus Einstellungen oder Fallback)
             const companyName = this.companyName || 'FireWoodFlow';
+            // Alt-Vorlagen enthielten "FireWoodFlow" fest verdrahtet
             message = message.replace(/FireWoodFlow/g, companyName);
+            message = message.replace(/{company_name}/g, companyName);
 
             return message;
         },
@@ -3549,6 +3592,12 @@ createApp({
             window.open(whatsappUrl, '_blank');
 
             console.log('WhatsApp Template Test geöffnet');
+        },
+
+        resetWhatsAppTemplate() {
+            if (!confirm('WhatsApp Bestätigungstext auf die Standardvorlage zurücksetzen?')) return;
+            this.whatsappConfirmationTemplate = `Hallo {customer_name},\n\nvielen Dank für Ihre Bestellung bei {company_name}!\n\n📦 **Bestellübersicht**:\n{items}\n\n💰 **Gesamtsumme**: {total} (inkl. {delivery_costs} Lieferkosten)\n\n📅 **Lieferdatum**: {delivery_date}\n📍 **Lieferadresse**: {delivery_address}\n\nBei Fragen antworten Sie einfach auf diese Nachricht.\n\nMit freundlichen Grüßen,\nIhr {company_name} Team`;
+            this.saveCompanySettings();
         },
 
         editOrder(order) {

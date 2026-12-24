@@ -1203,6 +1203,7 @@
                     ></textarea>
                     <p class="field-hint">
                         Verfügbare Platzhalter:<br>
+                        <code>{company_name}</code> – Firmenname (aus Einstellungen)<br>
                         <code>{customer_name}</code> – Kundenname<br>
                         <code>{items}</code> – Bestellpositionen (je eine Zeile)<br>
                         <code>{total}</code> – Gesamtsumme inkl. Lieferkosten<br>
@@ -1211,6 +1212,9 @@
                         <code>{delivery_time}</code> – Lieferzeit<br>
                         <code>{delivery_address}</code> – Lieferadresse
                     </p>
+                    <button type="button" @click="resetWhatsAppTemplate" class="btn-reset-whatsapp-template" style="margin-bottom: 8px;">
+                        ↺ Vorlage auf Standard zurücksetzen
+                    </button>
                     <button type="button" @click="testWhatsAppTemplate" class="btn-test-whatsapp-template">
                         📱 Vorlage testen (öffnet WhatsApp mit Beispiel)
                     </button>
