@@ -23,6 +23,7 @@
     <link rel="stylesheet" href="css/dashboard.css">
     <link rel="stylesheet" href="css/customer-insights.css">
     <link rel="stylesheet" href="css/waitlist.css">
+    <link rel="stylesheet" href="css/broadcast.css">
 </head>
 <body>
     <div id="app">
@@ -256,6 +257,10 @@
                             <span class="tile-icon">⏳</span>
                             <span class="tile-label">Warteliste<span v-if="openWaitlistCount > 0" class="tile-badge">{{ openWaitlistCount }}</span></span>
                         </a>
+                        <a href="#" @click.prevent="currentView = 'broadcast'" class="nav-tile">
+                            <span class="tile-icon">📣</span>
+                            <span class="tile-label">Rundruf</span>
+                        </a>
                     </div>
                 </section>
 
@@ -384,7 +389,7 @@
 
                     <div v-for="customer in filteredCustomers" :key="customer.id" class="customer-card">
                         <div class="customer-header">
-                            <h3>{{ customer.name }} <span v-if="openReservationsForCustomer(customer)" class="customer-reservation-badge" title="Offene Reservierungen">🔒 {{ openReservationsForCustomer(customer) }}</span></h3>
+                            <h3>{{ customer.name }} <span v-if="openReservationsForCustomer(customer)" class="customer-reservation-badge" title="Offene Reservierungen">🔒 {{ openReservationsForCustomer(customer) }}</span> <span v-if="customer.broadcastConsent" class="customer-broadcast-chip" title="Rundruf-Einwilligung liegt vor">📣</span> <span v-else-if="customer.broadcastConsentRevokedAt" class="customer-broadcast-chip customer-broadcast-chip-off" title="Rundruf abgelehnt / widerrufen">🚫</span></h3>
                             <button type="button" class="btn-edit customer-action-toggle" :aria-expanded="expandedCustomerId === customer.id"
                                 @click="toggleCustomerActions(customer.id)">Aktion <span aria-hidden="true">{{ expandedCustomerId === customer.id ? '▴' : '▾' }}</span></button>
                         </div>
@@ -392,6 +397,7 @@
                             <button type="button" @click="editCustomer(customer)" class="btn-edit">Bearbeiten</button>
                             <button type="button" @click="showCustomerDetails(customer)" class="btn-edit">Details</button>
                             <button type="button" @click="showCustomerContact = !showCustomerContact" class="btn-edit" :aria-expanded="showCustomerContact">Kontakt</button>
+                            <a v-if="customer.phone?.trim() && !customer.broadcastConsent" :href="broadcastConsentWhatsAppLink(customer)" target="_blank" rel="noopener noreferrer" class="btn-edit btn-consent-request" @click="markBroadcastConsentRequested(customer)" title="Einwilligung für den Rundruf per WhatsApp anfragen">📣 Einwilligung anfragen</a>
                         </div>
                         <div v-if="expandedCustomerId === customer.id && showCustomerContact" class="customer-contact-panel">
                             <div class="customer-contact-address">
@@ -1125,6 +1131,104 @@
                 </div>
             </div>
             <p class="field-hint">Einträge werden lokal gespeichert und wie alle anderen Daten über Google Drive synchronisiert.</p>
+        </div>
+
+        <!-- RUNDRUF VIEW -->
+        <div v-if="currentView === 'broadcast'" class="view-broadcast">
+            <header class="page-header">
+                <h1>📣 Rundruf</h1>
+                <p class="subtitle">Nachrichten per WhatsApp – nur an Kunden mit Einwilligung</p>
+            </header>
+
+            <div class="broadcast-notice">
+                <p>Für Werbe-Nachrichten per WhatsApp braucht es eine ausdrückliche Einwilligung (§ 7 UWG). Hier erscheinen deshalb nur Kunden, bei denen die Einwilligung in der Kundenkartei vermerkt ist. Jede Nachricht wird einzeln in WhatsApp geöffnet und von Ihnen abgeschickt – kein automatischer Massenversand.</p>
+            </div>
+
+            <!-- Laufender Rundruf -->
+            <div v-if="broadcastRunning" class="broadcast-run">
+                <div class="broadcast-run-head">
+                    <span>Rundruf läuft</span>
+                    <span class="broadcast-run-count">{{ broadcastQueueIndex + 1 }} von {{ broadcastQueue.length }}</span>
+                </div>
+                <div v-if="broadcastCurrentRecipient" class="broadcast-run-body">
+                    <div class="broadcast-run-customer">
+                        <span class="broadcast-run-name">{{ broadcastCurrentRecipient.name }}</span>
+                        <span class="broadcast-run-phone">{{ broadcastCurrentRecipient.phone }}</span>
+                    </div>
+                    <div class="broadcast-preview">
+                        <div class="broadcast-preview-label">Nachricht</div>
+                        <div class="broadcast-preview-text">{{ buildBroadcastMessage(broadcastCurrentRecipient) }}</div>
+                    </div>
+                    <button type="button" class="btn-submit broadcast-run-send" @click="openBroadcastWhatsApp">📱 WhatsApp öffnen &amp; weiter</button>
+                    <div class="broadcast-run-actions">
+                        <button type="button" class="btn-edit" @click="skipBroadcastRecipient">⏭️ Überspringen (heute nicht)</button>
+                        <button type="button" class="btn-delete" @click="cancelBroadcast">Abbrechen</button>
+                    </div>
+                    <p class="field-hint">Nach dem Öffnen in WhatsApp die Nachricht dort abschicken und hierher zurückwechseln.</p>
+                </div>
+            </div>
+
+            <!-- Rundruf abgeschlossen -->
+            <div v-else-if="broadcastFinished" class="broadcast-finished">
+                <h2>✓ Rundruf durch</h2>
+                <p>{{ broadcastQueue.length }} Kunden bearbeitet. Jede Nachricht wurde einzeln in WhatsApp geöffnet – bitte dort abschicken.</p>
+                <button type="button" class="btn-submit" @click="closeBroadcastSummary">Neuer Rundruf</button>
+            </div>
+
+            <template v-else>
+                <!-- 1. Nachricht -->
+                <section class="broadcast-section">
+                    <h2>1. Nachricht</h2>
+                    <textarea id="broadcastMessage" v-model="broadcastMessage" @change="saveBroadcastDraft" rows="10" class="broadcast-message-input" placeholder="Hallo {customer_name}, ..."></textarea>
+                    <p class="field-hint">Platzhalter <code>{customer_name}</code> und <code>{company_name}</code> werden pro Kunde ersetzt.</p>
+                    <div v-if="!broadcastHasOptOut && broadcastMessageText" class="broadcast-warning">
+                        <span>⚠️ Es fehlt ein Abmelde-Hinweis (z. B. „Zum Abbestellen antworten Sie mit STOP“).</span>
+                        <button type="button" class="btn-mini btn-reserve-edit btn-append-optout" @click="appendBroadcastOptOut">Abmeldehinweis anhängen</button>
+                    </div>
+                    <div class="broadcast-template-actions">
+                        <button type="button" class="btn-mini btn-reserve-edit btn-insert-template" @click="insertBroadcastTemplate">Vorlage „Saisonstart“ einsetzen</button>
+                    </div>
+                    <div v-if="broadcastMessageText" class="broadcast-preview">
+                        <div class="broadcast-preview-label">Vorschau</div>
+                        <div class="broadcast-preview-text">{{ broadcastPreview }}</div>
+                    </div>
+                </section>
+
+                <!-- 2. Empfänger -->
+                <section class="broadcast-section">
+                    <h2>2. Empfänger auswählen</h2>
+                    <div class="broadcast-select-bar">
+                        <button type="button" class="btn-mini btn-reserve-edit btn-select-all" @click="selectAllBroadcastRecipients" :disabled="broadcastRecipients.length === 0">Alle auswählen</button>
+                        <button type="button" class="btn-mini btn-reserve-edit btn-clear-selection" @click="clearBroadcastSelection" :disabled="broadcastSelectedCount === 0">Auswahl aufheben</button>
+                        <span class="broadcast-selected-count">{{ broadcastSelectedCount }} von {{ broadcastRecipients.length }} ausgewählt</span>
+                    </div>
+                    <div v-if="broadcastRecipients.length === 0" class="empty-state">
+                        <p>Noch keine Kunden mit Einwilligung und Telefonnummer.</p>
+                        <p class="field-hint">Einwilligung in der Kundenverwaltung beim Kunden unter „Bearbeiten“ vermerken – oder dort per „📣 Einwilligung anfragen“ einholen.</p>
+                    </div>
+                    <div v-else class="broadcast-recipients">
+                        <label v-for="c in broadcastRecipients" :key="c.id" class="broadcast-recipient" :class="{ 'broadcast-recipient-selected': broadcastSelectedIds.includes(c.id) }">
+                            <input type="checkbox" class="broadcast-recipient-check" :value="c.id" :checked="broadcastSelectedIds.includes(c.id)" @change="toggleBroadcastSelection(c.id)">
+                            <span class="broadcast-recipient-info">
+                                <span class="broadcast-recipient-name">{{ c.name }}</span>
+                                <span class="broadcast-recipient-meta">{{ c.phone }} · Einwilligung seit {{ formatDate(c.broadcastConsentAt) }}<template v-if="c.broadcastLastSentAt"> · zuletzt {{ formatDate(c.broadcastLastSentAt) }}</template></span>
+                            </span>
+                        </label>
+                    </div>
+                    <p v-if="broadcastConsentWithoutPhone > 0" class="field-hint">{{ broadcastConsentWithoutPhone }} Kunde(n) mit Einwilligung haben keine Telefonnummer und werden hier nicht angezeigt.</p>
+                </section>
+
+                <button type="button" class="btn-submit broadcast-start" :disabled="broadcastSelectedCount === 0 || !broadcastMessageText" @click="startBroadcast">
+                    📣 Rundruf starten ({{ broadcastSelectedCount }})
+                </button>
+
+                <details class="broadcast-consent-details">
+                    <summary>Einwilligungs-Nachricht (Vorlage für die Kundenanfrage)</summary>
+                    <p class="field-hint">Wird über „📣 Einwilligung anfragen“ in der Kundenverwaltung als WhatsApp-Text vorgeschlagen.</p>
+                    <textarea id="broadcastConsentTemplate" v-model="broadcastConsentTemplate" @change="saveBroadcastDraft" rows="10" class="broadcast-message-input"></textarea>
+                    <button type="button" class="btn-mini btn-reserve-edit btn-reset-consent-template" @click="resetBroadcastConsentTemplate">Standardtext wiederherstellen</button>
+                </details>
+            </template>
         </div>
 
         <div v-if="currentView === 'settings'" class="view-settings">
@@ -2589,6 +2693,37 @@
                     <div class="form-group">
                         <label>Notizen</label>
                         <textarea v-model="editingCustomer.notes" rows="3" placeholder="Besonderheiten, Vorlieben..."></textarea>
+                    </div>
+
+                    <div class="form-group broadcast-consent-form">
+                        <label>Rundruf-Einwilligung (WhatsApp)</label>
+                        <label class="broadcast-consent-check">
+                            <input id="editBroadcastConsent" type="checkbox" v-model="editingCustomer.broadcastConsent" @change="onBroadcastConsentToggle">
+                            <span>Einwilligung für Nachrichten per WhatsApp liegt vor</span>
+                        </label>
+                        <div v-if="editingCustomer.broadcastConsent" class="broadcast-consent-fields">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="editBroadcastConsentAt">Erteilt am</label>
+                                    <input id="editBroadcastConsentAt" type="date" v-model="editingCustomer.broadcastConsentAt">
+                                </div>
+                                <div class="form-group">
+                                    <label for="editBroadcastConsentMethod">Wie erteilt</label>
+                                    <select id="editBroadcastConsentMethod" v-model="editingCustomer.broadcastConsentMethod" class="select-input">
+                                        <option value="whatsapp">WhatsApp („JA“ geantwortet)</option>
+                                        <option value="email">E-Mail</option>
+                                        <option value="schriftlich">Schriftlich</option>
+                                        <option value="telefon">Telefonisch</option>
+                                        <option value="vor-ort">Persönlich / vor Ort</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <label for="editBroadcastConsentNote">Nachweis / Notiz</label>
+                            <textarea id="editBroadcastConsentNote" v-model="editingCustomer.broadcastConsentNote" rows="2" placeholder="z. B. Kunde hat am 12.12. per WhatsApp mit „JA“ geantwortet"></textarea>
+                        </div>
+                        <p class="field-hint" v-if="!editingCustomer.broadcastConsent">Ohne Einwilligung erscheint der Kunde nicht im Rundruf (§ 7 UWG).</p>
+                        <p class="field-hint" v-if="editingCustomer.broadcastConsentRevokedAt">⛔ Widerruf / STOP vermerkt am {{ formatDate(editingCustomer.broadcastConsentRevokedAt) }}</p>
+                        <p class="field-hint" v-if="editingCustomer.broadcastConsentRequestedAt">📣 Einwilligung angefragt am {{ formatDate(editingCustomer.broadcastConsentRequestedAt) }}</p>
                     </div>
 
                     <div class="form-group">

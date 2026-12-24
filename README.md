@@ -308,3 +308,19 @@ Kundenwünsche für nicht vorrätige Ware lassen sich jetzt festhalten, statt si
 - **Produktdetail:** Ist ein Eintrag mit einem Produkt verknüpft, zeigt das Produktdetail den Abschnitt „⏳ Warteliste (n)" mit den wartenden Kunden und denselben Direktaktionen.
 - **Persistenz/Sync:** Eigene Datendatei `firewoodflow_waitlist` (localStorage), Teil des Google-Drive-Snapshots (`drive-sync.js`).
 - **E2E-Tests:** `app-drive/tests/test_waitlist.py` (55 Checks: Anlegen mit Kunden-/Produktvorbelegung, Freitext, Sortierung, tel:/wa.me-Links, Kontaktiert-Status, Badge, Reload-Persistenz, Filter, Erledigt/Öffnen, Bearbeiten, Produktdetail, Löschen, Mobil-Overflow bei 390/320 px). Ausführen: `~/tools/pool-scraper-venv/bin/python3 tests/test_waitlist.py`.
+
+
+---
+
+## Rundruf per WhatsApp (nur mit Einwilligung) (24.12.26)
+
+Saison-Start- oder Angebots-Nachrichten lassen sich jetzt als geführter Rundruf an Kunden mit Einwilligung schicken:
+
+- **Einwilligung in der Kundenkartei:** Im Kundenformular (Bearbeiten) der Block „Rundruf-Einwilligung (WhatsApp)“ mit Haken, Datum (wird automatisch gesetzt), Art der Erteilung (WhatsApp/E-Mail/Schriftlich/Telefonisch/Vor Ort) und Notiz als Nachweis. Haken entfernen = Widerruf, das Widerrufsdatum wird automatisch vermerkt. Die Kundenkarte zeigt 📣 (Einwilligung liegt vor) bzw. 🚫 (widerrufen / STOP).
+- **Einwilligung anfragen:** In der Kundenliste unter „Aktion“ öffnet „📣 Einwilligung anfragen“ WhatsApp mit der Einwilligungs-Nachricht (Platzhalter `{customer_name}`, `{company_name}`). Anfrage-Zeitpunkt und Wortlaut werden am Kunden als Nachweis gespeichert. Die Vorlage ist im Rundruf-Bereich unter „Einwilligungs-Nachricht“ anpassbar (Standardtext per Knopf wiederherstellbar).
+- **Rundruf-Bereich:** Kachel „📣 Rundruf“ auf der Übersicht (Kachelraster „Bereiche“ jetzt 5 Spalten Desktop / 2 Spalten mobil). Nachricht schreiben (Platzhalter `{customer_name}`, `{company_name}`; Knopf für die Vorlage „Saisonstart“; Warnhinweis + Knopf „Abmeldehinweis anhängen“, wenn kein STOP-Hinweis im Text steht), Empfänger aus der Liste der Kunden mit Einwilligung und Telefonnummer per Checkbox auswählen („Alle auswählen“ / „Auswahl aufheben“), dann „📣 Rundruf starten“.
+- **Geführtes Senden:** Der Rundruf zeigt immer einen Kunden („1 von 2“) mit fertiger Nachricht; „📱 WhatsApp öffnen & weiter“ öffnet `wa.me` in einem neuen Tab und vermerkt `broadcastLastSentAt` am Kunden, „⏭️ Überspringen (heute nicht)“ geht ohne Vermerk weiter, „Abbrechen“ beendet die Runde. Kein automatischer Massenversand; Kunden ohne Einwilligung erscheinen nicht in der Liste.
+- **Persistenz/Sync:** Einwilligungsfelder liegen am Kunden (`firewoodflow_customers`), Vorlage + Nachrichtenentwurf in `firewoodflow_company` – beides Teil des Drive-Syncs.
+- **E2E-Tests:** `app-drive/tests/test_broadcast.py` (93 Checks: Empfängerfilter, Auswahl, Vorlage/Vorschau, Warnung bei fehlendem STOP-Hinweis, wa.me-Text, Sende-Stempel, Überspringen/Abbrechen, Entwurf + Vorlage über Reload, Einwilligung anfragen/vermerken/widerrufen, Mobil-Overflow 390/320 px). Ausführen: `~/tools/pool-scraper-venv/bin/python3 tests/test_broadcast.py`.
+
+Hinweis: Die Texte (Einwilligungs-Anfrage, Abmeldehinweis, Warnung bei fehlendem STOP-Hinweis) sind auf die Anforderungen von § 7 UWG und Art. 6/7 DSGVO ausgelegt (ausdrückliche Einwilligung, Widerrufshinweis, Nachweis mit Datum). Das ersetzt keine Rechtsberatung.

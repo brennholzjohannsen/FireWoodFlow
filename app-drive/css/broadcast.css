@@ -1,0 +1,371 @@
+/* ===== Rundruf (WhatsApp-Werbung nur mit Einwilligung) ===== */
+
+.view-broadcast {
+    padding-bottom: 20px;
+}
+
+.broadcast-notice {
+    background: #FDF6E7;
+    border: 1px solid #E8D4A8;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 18px;
+    color: #6B5636;
+    font-size: 0.9em;
+    line-height: 1.45;
+}
+
+.broadcast-section {
+    background: var(--white);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+}
+
+.broadcast-section h2 {
+    font-size: 1.05em;
+    color: var(--text-dark);
+    margin-bottom: 10px;
+}
+
+.broadcast-message-input {
+    width: 100%;
+    padding: 11px 14px;
+    border: 2px solid var(--border-color);
+    border-radius: 10px;
+    font-size: 0.95em;
+    font-family: inherit;
+    color: var(--text-dark);
+    background: var(--cream);
+    resize: vertical;
+    line-height: 1.45;
+}
+
+.broadcast-message-input:focus {
+    outline: none;
+    border-color: var(--primary-color);
+}
+
+.broadcast-section .field-hint code {
+    background: var(--bg-warm);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 0.92em;
+}
+
+.broadcast-warning {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #FBEEDC;
+    border: 1px solid #E3C09A;
+    color: #7A4B1A;
+    font-size: 0.85em;
+    line-height: 1.4;
+}
+
+.broadcast-template-actions {
+    margin-top: 10px;
+}
+
+.broadcast-template-actions .btn-mini,
+.broadcast-select-bar .btn-mini,
+.broadcast-consent-details .btn-mini {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 36px;
+    text-decoration: none;
+}
+
+.broadcast-preview {
+    margin-top: 12px;
+    background: #F4F9F1;
+    border: 1px solid #C8DCC0;
+    border-radius: 10px;
+    padding: 12px 14px;
+}
+
+.broadcast-preview-label {
+    font-size: 0.75em;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #5C7A50;
+    margin-bottom: 6px;
+}
+
+.broadcast-preview-text {
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 0.92em;
+    line-height: 1.5;
+    color: var(--text-dark);
+}
+
+.broadcast-select-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.broadcast-selected-count {
+    margin-left: auto;
+    font-size: 0.82em;
+    font-weight: 600;
+    color: var(--text-light);
+}
+
+.broadcast-recipients {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.broadcast-recipient {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    background: var(--cream);
+    cursor: pointer;
+    min-height: 44px;
+}
+
+.broadcast-recipient-selected {
+    border-color: var(--primary-color);
+    background: linear-gradient(135deg, rgba(139, 115, 85, 0.1), rgba(166, 139, 108, 0.08));
+}
+
+.broadcast-recipient-check {
+    width: 22px;
+    height: 22px;
+    margin-top: 2px;
+    flex: 0 0 22px;
+    accent-color: var(--primary-color);
+    cursor: pointer;
+}
+
+.broadcast-recipient-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.broadcast-recipient-name {
+    font-weight: 600;
+    color: var(--text-dark);
+    font-size: 0.95em;
+    overflow-wrap: anywhere;
+}
+
+.broadcast-recipient-meta {
+    font-size: 0.8em;
+    color: var(--text-light);
+    overflow-wrap: anywhere;
+}
+
+.broadcast-start {
+    margin-top: 4px;
+    margin-bottom: 16px;
+}
+
+.btn-submit:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+.broadcast-run {
+    background: var(--white);
+    border: 2px solid var(--primary-color);
+    border-radius: 12px;
+    padding: 16px;
+    box-shadow: var(--shadow-lg);
+}
+
+.broadcast-run-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: 700;
+    color: var(--primary-dark);
+    margin-bottom: 12px;
+}
+
+.broadcast-run-count {
+    font-size: 0.85em;
+    background: var(--bg-warm);
+    border-radius: 999px;
+    padding: 3px 10px;
+    color: var(--text-dark);
+}
+
+.broadcast-run-customer {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-bottom: 10px;
+}
+
+.broadcast-run-name {
+    font-size: 1.15em;
+    font-weight: 700;
+    color: var(--text-dark);
+}
+
+.broadcast-run-phone {
+    font-size: 0.88em;
+    color: var(--text-light);
+}
+
+.broadcast-run-send {
+    margin-top: 14px;
+    min-height: 48px;
+    font-size: 1em;
+}
+
+.broadcast-run-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.broadcast-run-actions .btn-edit,
+.broadcast-run-actions .btn-delete {
+    flex: 1;
+    min-height: 44px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 0.85em;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+}
+
+.broadcast-finished {
+    background: #F4F9F1;
+    border: 1px solid #C8DCC0;
+    border-radius: 12px;
+    padding: 20px;
+    text-align: center;
+}
+
+.broadcast-finished h2 {
+    color: #3F6135;
+    font-size: 1.2em;
+    margin-bottom: 8px;
+}
+
+.broadcast-finished p {
+    color: #4B5F43;
+    font-size: 0.92em;
+    line-height: 1.45;
+    margin-bottom: 12px;
+}
+
+.broadcast-consent-details {
+    background: var(--white);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin-top: 8px;
+}
+
+.broadcast-consent-details summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--text-dark);
+    font-size: 0.92em;
+    min-height: 30px;
+    display: flex;
+    align-items: center;
+}
+
+.broadcast-consent-details textarea {
+    margin-top: 10px;
+    margin-bottom: 10px;
+}
+
+/* Kundenkartei: Einwilligungs-Chip + Anfrage-Button */
+.customer-broadcast-chip {
+    font-size: 0.85em;
+    vertical-align: middle;
+}
+
+.customer-broadcast-chip-off {
+    opacity: 0.75;
+}
+
+a.btn-consent-request {
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* Kundenformular: Einwilligungs-Block */
+.broadcast-consent-form .broadcast-consent-check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+    font-weight: 500;
+    cursor: pointer;
+    min-height: 44px;
+}
+
+.broadcast-consent-form .broadcast-consent-check input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
+    margin: 0;
+    accent-color: var(--primary-color);
+    cursor: pointer;
+}
+
+.broadcast-consent-fields {
+    margin-top: 6px;
+    padding: 12px;
+    background: var(--cream);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+}
+
+.broadcast-consent-fields .form-group label {
+    font-size: 0.82em;
+    margin-bottom: 6px;
+}
+
+.broadcast-consent-fields textarea {
+    margin-top: 6px;
+}
+
+@media (max-width: 768px) {
+    .broadcast-selected-count {
+        margin-left: 0;
+        width: 100%;
+    }
+
+    .broadcast-run-actions {
+        flex-direction: column;
+    }
+
+    .broadcast-template-actions .btn-mini,
+    .broadcast-select-bar .btn-mini,
+    .broadcast-consent-details .btn-mini {
+        min-height: 44px;
+    }
+}

@@ -22,10 +22,40 @@ function scheduleDriveSync() {
     }, 3000);
 }
 
+// ========== RUNDRUF (WhatsApp-Werbung nur mit Einwilligung) ==========
+// Einwilligungs-Nachricht: fragt ausdrücklich um Erlaubnis für Werbe-Nachrichten
+// per WhatsApp (§ 7 Abs. 2 UWG, Art. 6 Abs. 1 lit. a DSGVO) und kündigt Widerruf an.
+const DEFAULT_BROADCAST_CONSENT_TEMPLATE = `Hallo {customer_name},
+
+{company_name} möchte Ihnen ab und zu per WhatsApp Neuigkeiten rund ums Brennholz schicken – zum Beispiel zum Saisonstart, wenn wir frische Ware haben oder wenn es ein Angebot gibt.
+
+Darf ich Ihnen solche Nachrichten an Ihre Nummer senden? Das ist freiwillig: Wenn Sie nicht möchten, ändert sich an Ihren Bestellungen nichts.
+
+Wenn Sie einverstanden sind, antworten Sie bitte einfach mit „JA“. Ihre Antwort speichern wir mit Datum als Nachweis Ihrer Einwilligung. Sie können die Einwilligung jederzeit widerrufen – antworten Sie dazu einfach mit „STOP“ oder sagen Sie uns kurz Bescheid. Ihre Nummer nutzen wir nur für diesen Zweck und geben sie nicht an Dritte weiter.
+
+Vielen Dank und viele Grüße
+{company_name}`;
+
+// Beispieltext für den Rundruf selbst (Saisonstart) – wird nur per Knopf eingesetzt.
+const DEFAULT_BROADCAST_MESSAGE_TEMPLATE = `Hallo {customer_name},
+
+die Brennholzsaison startet! Ab sofort haben wir wieder frische Ware da – ofentrockenes Buchenholz in 25, 33 und 50 cm, solange der Vorrat reicht.
+
+Schreiben Sie uns gerne, wenn Sie eine Lieferung wünschen oder abholen möchten.
+
+Zum Abbestellen dieser Nachrichten antworten Sie einfach mit „STOP“.
+
+Viele Grüße
+{company_name}`;
+
+const BROADCAST_OPT_OUT_LINE = 'Zum Abbestellen dieser Nachrichten antworten Sie einfach mit „STOP“.';
+
 function emptyCustomer() {
     return {
         name: '', address: '', phone: '', email: '', notes: '', deliveryCosts: 0,
-        preferredStorageLocationIndex: '', preferredLogLength: '', discountAmount: 0, discountType: 'fixed'
+        preferredStorageLocationIndex: '', preferredLogLength: '', discountAmount: 0, discountType: 'fixed',
+        broadcastConsent: false, broadcastConsentAt: '', broadcastConsentMethod: '', broadcastConsentNote: '',
+        broadcastConsentRequestedAt: '', broadcastConsentRevokedAt: '', broadcastLastSentAt: ''
     };
 }
 
@@ -227,6 +257,13 @@ createApp({
                 unit: 'RM',
                 note: ''
             },
+
+            // Rundruf (WhatsApp-Werbung nur an Kunden mit Einwilligung)
+            broadcastMessage: '',
+            broadcastConsentTemplate: DEFAULT_BROADCAST_CONSENT_TEMPLATE,
+            broadcastSelectedIds: [],
+            broadcastQueue: [],
+            broadcastQueueIndex: 0,
 
             // In-App-Erinnerungen (Reservierungen)
             currentTime: Date.now(),
@@ -1232,6 +1269,51 @@ createApp({
             return this.openWaitlist.filter(w => w.productId && w.productId === this.detailProduct.id);
         },
 
+        // ===== Rundruf =====
+        broadcastRecipients() {
+            return this.customers
+                .filter(c => c && c.broadcastConsent && String(c.phone || '').trim())
+                .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'de'));
+        },
+
+        broadcastConsentWithoutPhone() {
+            return this.customers.filter(c => c && c.broadcastConsent && !String(c.phone || '').trim()).length;
+        },
+
+        broadcastSelectedCount() {
+            const ids = new Set(this.broadcastRecipients.map(c => c.id));
+            return (this.broadcastSelectedIds || []).filter(id => ids.has(id)).length;
+        },
+
+        broadcastMessageText() {
+            return (this.broadcastMessage || '').trim();
+        },
+
+        broadcastHasOptOut() {
+            return /stop|abbestell|abmeld|widerruf/i.test(this.broadcastMessage || '');
+        },
+
+        broadcastPreview() {
+            const customer = this.broadcastRecipients.find(c => this.broadcastSelectedIds.includes(c.id))
+                || this.broadcastRecipients[0]
+                || { name: 'Max Mustermann', phone: '+49 170 0000000' };
+            return this.buildBroadcastMessage(customer);
+        },
+
+        broadcastRunning() {
+            return this.broadcastQueue.length > 0 && this.broadcastQueueIndex < this.broadcastQueue.length;
+        },
+
+        broadcastFinished() {
+            return this.broadcastQueue.length > 0 && this.broadcastQueueIndex >= this.broadcastQueue.length;
+        },
+
+        broadcastCurrentRecipient() {
+            if (!this.broadcastRunning) return null;
+            const id = this.broadcastQueue[this.broadcastQueueIndex];
+            return this.customers.find(c => c.id === id) || null;
+        },
+
         reservationVerfuegbarText() {
             const p = this.products.find(pp => pp.id === this.newReservation.productId);
             if (!p) return '';
@@ -1362,6 +1444,8 @@ createApp({
                     data.whatsappConfirmationTemplate = this.whatsappConfirmationTemplate;
                     localStorage.setItem('firewoodflow_company', JSON.stringify(data));
                 }
+                this.broadcastConsentTemplate = data.broadcastConsentTemplate || DEFAULT_BROADCAST_CONSENT_TEMPLATE;
+                this.broadcastMessage = data.broadcastDraft || '';
             }
             
             // Inventar-Einstellungen laden
@@ -1518,7 +1602,9 @@ createApp({
                 address: this.companyAddress,
                 costPerKm: this.costPerKm,
                 roundingMode: this.roundingMode,
-                whatsappConfirmationTemplate: this.whatsappConfirmationTemplate
+                whatsappConfirmationTemplate: this.whatsappConfirmationTemplate,
+                broadcastConsentTemplate: this.broadcastConsentTemplate,
+                broadcastDraft: this.broadcastMessage
             };
             localStorage.setItem('firewoodflow_company', JSON.stringify(data));
             
@@ -2853,6 +2939,13 @@ createApp({
                 customer.created_at = new Date().toISOString();
                 customer.updated_at = customer.created_at;
                 customer.deliveryCosts = this.newCustomer.deliveryCosts || 0;
+                customer.broadcastConsent = false;
+                customer.broadcastConsentAt = '';
+                customer.broadcastConsentMethod = '';
+                customer.broadcastConsentNote = '';
+                customer.broadcastConsentRequestedAt = '';
+                customer.broadcastConsentRevokedAt = '';
+                customer.broadcastLastSentAt = '';
                 this.customers.push(customer);
                 console.log('✓ Kunde lokal gespeichert');
                 
@@ -3077,7 +3170,15 @@ createApp({
                         notes: (this.editingCustomer.notes || '').trim(),
                         delivery_costs: this.editingCustomer.deliveryCosts || 0,
                         preferred_storage_location_index: this.validStorageLocationIndex(this.editingCustomer.preferredStorageLocationIndex),
-                        ...this.customerOrderPreferences(this.editingCustomer)
+                        ...this.customerOrderPreferences(this.editingCustomer),
+                        broadcastConsent: !!this.editingCustomer.broadcastConsent,
+                        broadcastConsentAt: this.editingCustomer.broadcastConsent
+                            ? (this.editingCustomer.broadcastConsentAt || new Date().toISOString().split('T')[0])
+                            : (this.editingCustomer.broadcastConsentAt || ''),
+                        broadcastConsentMethod: this.editingCustomer.broadcastConsentMethod || '',
+                        broadcastConsentNote: (this.editingCustomer.broadcastConsentNote || '').trim(),
+                        broadcastConsentRevokedAt: this.editingCustomer.broadcastConsentRevokedAt || '',
+                        broadcastLastSentAt: this.editingCustomer.broadcastLastSentAt || ''
                     };
 
                 // Drive Edition: lokal speichern
@@ -3092,6 +3193,11 @@ createApp({
                         distanceCalculatedAt: this.editingCustomer.distanceCalculatedAt,
                         updatedAt: new Date().toISOString()
                     };
+
+                    // Einwilligung gerade entzogen? Widerrufsdatum festhalten (Nachweis)
+                    if (this.customers[index].broadcastConsent && !updatedCustomerData.broadcastConsent && !updatedCustomer.broadcastConsentRevokedAt) {
+                        updatedCustomer.broadcastConsentRevokedAt = new Date().toISOString();
+                    }
 
                     // Array kopieren um Reaktivität sicherzustellen
                     const updatedCustomers = [...this.customers];
@@ -4190,6 +4296,149 @@ createApp({
             const phone = this.phoneForDial(entry?.phone).replace('+', '');
             if (!phone) return '#';
             return `https://wa.me/${phone}?text=${encodeURIComponent(this.waitlistWhatsAppMessage(entry))}`;
+        },
+
+        // ===== Rundruf (WhatsApp-Werbung mit Einwilligung) =====
+        // Nachrichtentext für einen einzelnen Kunden (Platzhalter ersetzen)
+        buildBroadcastMessage(customer) {
+            const companyName = this.companyName || 'FireWoodFlow';
+            return String(this.broadcastMessage || '')
+                .replace(/\{customer_name\}/g, (customer && customer.name) || '')
+                .replace(/\{company_name\}/g, companyName);
+        },
+
+        // Text der Einwilligungs-Anfrage für einen einzelnen Kunden
+        buildBroadcastConsentMessage(customer) {
+            const companyName = this.companyName || 'FireWoodFlow';
+            const tpl = this.broadcastConsentTemplate || DEFAULT_BROADCAST_CONSENT_TEMPLATE;
+            return String(tpl)
+                .replace(/\{customer_name\}/g, (customer && customer.name) || '')
+                .replace(/\{company_name\}/g, companyName);
+        },
+
+        broadcastWhatsAppLink(customer) {
+            const phone = this.phoneForDial(customer?.phone).replace('+', '');
+            if (!phone) return '#';
+            return `https://wa.me/${phone}?text=${encodeURIComponent(this.buildBroadcastMessage(customer))}`;
+        },
+
+        broadcastConsentWhatsAppLink(customer) {
+            const phone = this.phoneForDial(customer?.phone).replace('+', '');
+            if (!phone) return '#';
+            return `https://wa.me/${phone}?text=${encodeURIComponent(this.buildBroadcastConsentMessage(customer))}`;
+        },
+
+        // Einwilligungs-Anfrage gesendet: Zeitpunkt + Wortlaut als Nachweis sichern
+        markBroadcastConsentRequested(customer) {
+            if (!customer) return;
+            const now = new Date().toISOString();
+            const text = this.buildBroadcastConsentMessage(customer);
+            this.customers = this.customers.map(c => c.id === customer.id
+                ? { ...c, broadcastConsentRequestedAt: now, broadcastConsentRequestText: text, updatedAt: now }
+                : c);
+            this.saveCustomers();
+        },
+
+        markBroadcastSent(customer) {
+            if (!customer) return;
+            const now = new Date().toISOString();
+            this.customers = this.customers.map(c => c.id === customer.id
+                ? { ...c, broadcastLastSentAt: now, updatedAt: now }
+                : c);
+            this.saveCustomers();
+        },
+
+        toggleBroadcastSelection(id) {
+            this.broadcastSelectedIds = this.broadcastSelectedIds.includes(id)
+                ? this.broadcastSelectedIds.filter(x => x !== id)
+                : [...this.broadcastSelectedIds, id];
+        },
+
+        selectAllBroadcastRecipients() {
+            this.broadcastSelectedIds = this.broadcastRecipients.map(c => c.id);
+        },
+
+        clearBroadcastSelection() {
+            this.broadcastSelectedIds = [];
+        },
+
+        insertBroadcastTemplate() {
+            if ((this.broadcastMessage || '').trim() && !confirm('Vorlage einsetzen? Der aktuelle Nachrichtentext wird ersetzt.')) return;
+            this.broadcastMessage = DEFAULT_BROADCAST_MESSAGE_TEMPLATE;
+            this.saveBroadcastDraft();
+        },
+
+        appendBroadcastOptOut() {
+            if (this.broadcastHasOptOut) return;
+            const baseText = (this.broadcastMessage || '').trimEnd();
+            this.broadcastMessage = (baseText ? baseText + '\n\n' : '') + BROADCAST_OPT_OUT_LINE;
+            this.saveBroadcastDraft();
+        },
+
+        saveBroadcastDraft() {
+            this.saveCompanySettings();
+        },
+
+        resetBroadcastConsentTemplate() {
+            if (!confirm('Einwilligungs-Nachricht auf den Standardtext zurücksetzen?')) return;
+            this.broadcastConsentTemplate = DEFAULT_BROADCAST_CONSENT_TEMPLATE;
+            this.saveCompanySettings();
+        },
+
+        onBroadcastConsentToggle() {
+            if (!this.editingCustomer) return;
+            if (this.editingCustomer.broadcastConsent) {
+                if (!this.editingCustomer.broadcastConsentAt) {
+                    this.editingCustomer.broadcastConsentAt = new Date().toISOString().split('T')[0];
+                }
+                if (!this.editingCustomer.broadcastConsentMethod) {
+                    this.editingCustomer.broadcastConsentMethod = 'whatsapp';
+                }
+            }
+        },
+
+        startBroadcast() {
+            if (this.broadcastRunning) return;
+            if (!this.broadcastMessageText) {
+                alert('Bitte zuerst die Rundruf-Nachricht schreiben.');
+                return;
+            }
+            const recipients = this.broadcastRecipients.filter(c => this.broadcastSelectedIds.includes(c.id));
+            if (recipients.length === 0) {
+                alert('Bitte mindestens einen Kunden mit Einwilligung auswählen.');
+                return;
+            }
+            if (!this.broadcastHasOptOut &&
+                !confirm('Der Nachricht fehlt ein Abmelde-Hinweis (z. B. „Zum Abbestellen … STOP“). Für Werbe-Nachrichten ist er vorgeschrieben. Trotzdem starten?')) {
+                return;
+            }
+            this.saveBroadcastDraft();
+            this.broadcastQueue = recipients.map(c => c.id);
+            this.broadcastQueueIndex = 0;
+        },
+
+        openBroadcastWhatsApp() {
+            const customer = this.broadcastCurrentRecipient;
+            if (!customer) return;
+            window.open(this.broadcastWhatsAppLink(customer), '_blank');
+            this.markBroadcastSent(customer);
+            this.broadcastQueueIndex = this.broadcastQueueIndex + 1;
+        },
+
+        skipBroadcastRecipient() {
+            if (!this.broadcastRunning) return;
+            this.broadcastQueueIndex = this.broadcastQueueIndex + 1;
+        },
+
+        cancelBroadcast() {
+            if (this.broadcastRunning && !confirm('Rundruf abbrechen? Bereits geöffnete Chats bleiben bestehen.')) return;
+            this.broadcastQueue = [];
+            this.broadcastQueueIndex = 0;
+        },
+
+        closeBroadcastSummary() {
+            this.broadcastQueue = [];
+            this.broadcastQueueIndex = 0;
         },
 
         // Positionsliste einer Reservierung (inkl. Fallback für alte Einzel-Felder)

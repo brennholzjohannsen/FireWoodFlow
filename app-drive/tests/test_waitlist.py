@@ -233,9 +233,9 @@ def run_mobile(browser, width):
     try:
         tiles = page.locator('.nav-tile')
         boxes = [tiles.nth(i).bounding_box() for i in range(tiles.count())]
-        check(f'{width}px: vier Kacheln', tiles.count() == 4, str(tiles.count()))
+        check(f'{width}px: fünf Kacheln', tiles.count() == 5, str(tiles.count()))
         check(f'{width}px: Kachelraster 2 Spalten',
-              len(boxes) == 4 and abs(boxes[0]['y'] - boxes[1]['y']) < 2 and abs(boxes[2]['y'] - boxes[3]['y']) < 2
+              len(boxes) == 5 and abs(boxes[0]['y'] - boxes[1]['y']) < 2 and abs(boxes[2]['y'] - boxes[3]['y']) < 2
               and boxes[2]['y'] > boxes[0]['y'], str(boxes))
         open_waitlist(page)
         add_entry(page, 'Mobile Kundin', '0170 1112223', 'Buche 33 cm', qty=1.5, unit='RM', note='Mobil angelegt')
