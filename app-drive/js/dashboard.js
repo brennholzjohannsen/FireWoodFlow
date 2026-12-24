@@ -149,7 +149,6 @@ createApp({
                 enabled: false,
                 daysBeforeReminder: 30, // Tage vor erwarteter Bestellung
                 viaWhatsApp: true,
-                viaEmail: false,
                 customMessage: ''
             },
             
@@ -1382,6 +1381,25 @@ createApp({
             this.saveInventorySettings();
         },
 
+        addProductType() {
+            const newType = prompt('Neue Produktart eingeben:', '');
+            if (newType && newType.trim()) {
+                const trimmed = newType.trim();
+                if (!this.inventorySettings.productTypes.includes(trimmed)) {
+                    this.inventorySettings.productTypes.push(trimmed);
+                    this.saveInventorySettings();
+                    alert('✓ Produktart "' + trimmed + '" hinzugefügt!');
+                } else {
+                    alert('Diese Produktart existiert bereits.');
+                }
+            }
+        },
+
+        removeProductType(productType) {
+            this.inventorySettings.productTypes = this.inventorySettings.productTypes.filter(t => t !== productType);
+            this.saveInventorySettings();
+        },
+
         toggleDrynessLevel(key) {
             // Trocknungsgrad aktivieren/deaktivieren
             const level = this.inventorySettings.drynessLevels.find(l => l.key === key);
@@ -1460,9 +1478,7 @@ createApp({
                 address: this.companyAddress,
                 costPerKm: this.costPerKm,
                 roundingMode: this.roundingMode,
-                whatsappConfirmationTemplate: this.whatsappConfirmationTemplate,
-                googleCalendarConnected: this.googleCalendarConnected,
-                googleCalendarId: this.googleCalendarId
+                whatsappConfirmationTemplate: this.whatsappConfirmationTemplate
             };
             localStorage.setItem('firewoodflow_company', JSON.stringify(data));
             
@@ -2935,7 +2951,6 @@ createApp({
                 enabled: !!customer?.reminderEnabled,
                 daysBeforeReminder: Number(customer?.reminderDaysBefore) || 30,
                 viaWhatsApp: customer?.reminderViaWhatsApp !== false,
-                viaEmail: false,
                 customMessage: ''
             };
         },

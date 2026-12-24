@@ -500,11 +500,6 @@
     background: #fff8f0;
 }
 
-.channel-option.disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-}
-
 .channel-option input[type="checkbox"] {
     width: 18px;
     height: 18px;

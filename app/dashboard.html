@@ -12,7 +12,7 @@
     <link rel="apple-touch-icon" href="../assets/icon-192.png">
     
     <!-- Vue.js 3 -->
-    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
     
     <!-- Supabase JS Client -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -2149,11 +2149,6 @@
                                     <input type="checkbox" v-model="reminderSettings.viaWhatsApp" checked>
                                     <span class="channel-icon">📱</span>
                                     <span>WhatsApp</span>
-                                </label>
-                                <label class="channel-option disabled">
-                                    <input type="checkbox" v-model="reminderSettings.viaEmail" disabled>
-                                    <span class="channel-icon">✉️</span>
-                                    <span>E-Mail <small>(bald)</small></span>
                                 </label>
                             </div>
                         </div>

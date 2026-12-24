@@ -6,28 +6,18 @@ Eine mobile-first Progressive Web App (PWA) zur Verwaltung von Inventar, Kunden 
 
 ## ✨ Features
 
-### Phase 1: Authentifizierung ✓
-- [x] Login/Registrierung mit Email & Passwort
-- [x] Session-Management
-- [x] Passwortschutz für alle Bereiche
+**Drive Edition (`app-drive/`) – die aktiv genutzte App**
+- **Inventar:** Produkte mit Holzsorte, Produktart, Scheitlänge, Trocknungsgrad, Einheiten FM/RM/SRM, Einkaufs- und Verkaufspreisen je Scheitlänge, Lagerplätzen und Reservierungen
+- **Kunden:** Stammdaten, Karte (OpenStreetMap), Lieferkosten, Bestellhistorie, Kunden-Insights und Erinnerungen (In-App + WhatsApp)
+- **Bestellungen:** Lieferung oder Selbstabholung, WhatsApp-Bestätigungstext mit Platzhaltern, iCal-Export für Google/Apple/Outlook
+- **Lieferplanung:** Wochenkalender mit Karte und Tagesliste
+- **Umsatz & Finanzen:** Ausgabenverwaltung (optional je Lagerplatz), Umsatzverlauf, Top-Kunden/-Produkte, Saison-Statistiken
+- **Berichte:** Bestände (RM/FM/SRM, Zwischensummen), Verkauf pro Monat, Umschlag (verkauft ÷ Bestand), Nachbestell-Vorschläge zur Warnschwelle
+- **Speicherung:** lokal im Browser (localStorage), automatischer Sync in den Ordner „FireWoodFlow" im Google Drive, kein Login nötig
 
-### Phase 2: Inventar-Verwaltung (in Arbeit)
-- [ ] Produkte anlegen (Holzsorte, Scheitlänge, Trocknungsgrad, Preis)
-- [ ] Lagerbestand verwalten
-- [ ] Suchen & Filtern
-- [ ] Lagerwert-Berechnung
+**Supabase-Edition (`app/`)** – gleiche Oberfläche, aber Login per E-Mail/Passwort und Daten in Supabase (siehe Setup unten).
 
-### Phase 3: Kundendatenbank (geplant)
-- [ ] Kundenverwaltung
-- [ ] Kundenhistorie
-- [ ] Notizen pro Kunde
-
-### Geplante Features
-- Google Kalender Integration (Terminplanung)
-- Auftragsverwaltung
-- Lieferplanung
-- PDF-Rechnungen
-- Statistiken & Auswertungen
+**Native iOS-App (`ios/`)** – SwiftUI + SwiftData, siehe Abschnitt „Native iOS-App".
 
 ## 🛠️ Tech Stack
 
@@ -221,19 +211,22 @@ Fertig! 🎉
 ## 📁 Projektstruktur
 
 ```
-FireWoddFlow/
-├── app/
+FireWoodFlow/
+├── app-drive/              # Drive Edition (aktiv genutzt, kein Login, localStorage + Drive-Sync)
+│   ├── dashboard.html      # Haupt-App (Vue-Template)
+│   ├── css/                # Dashboard- und Feature-Styles
+│   ├── js/
+│   │   ├── dashboard.js    # App-Logik
+│   │   └── drive-sync.js   # Google-Drive-Sync
+│   └── tests/              # E2E-Tests (Playwright/Camoufox)
+├── app/                    # Supabase-Edition (Login + Supabase-Daten)
 │   ├── index.html          # Login-Seite
 │   ├── dashboard.html      # Haupt-Dashboard
-│   ├── css/
-│   │   ├── login.css       # Login Styles
-│   │   └── dashboard.css   # Dashboard Styles
-│   ├── js/
-│   │   ├── login.js        # Login Logic
-│   │   └── dashboard.js    # Dashboard Logic
-│   └── assets/             # Bilder, Icons
+│   ├── css/, js/
+├── ios/                    # Native SwiftUI-App
+├── docs/                   # Setup-Doku (Drive)
 ├── manifest.json           # PWA Manifest
-├── index.html              # Landing Page (alte Demo)
+├── index.html              # Landing Page
 └── README.md               # Diese Datei
 ```
 
@@ -289,3 +282,15 @@ Der Firmenname aus den Einstellungen landet über den Platzhalter `{company_name
 - **Migration alter Vorlagen:** Wurde der Firmenname früher fest in den Text geschrieben (weil es den Platzhalter noch nicht gab), wird er beim Laden bzw. beim Ändern des Firmennamens automatisch durch `{company_name}` ersetzt. Die Vorlage wird dabei lokal zurückgeschrieben.
 - **Zurücksetzen:** Neuer Button „↺ Vorlage auf Standard zurücksetzen" in den Einstellungen stellt die Standardvorlage (mit `{company_name}`) wieder her.
 - **E2E-Tests:** `app-drive/tests/test_whatsapp_text.py` (9 Checks: Standardvorlage, Migration alter Namen, Namensänderung in den Einstellungen, Reset).
+
+
+---
+
+## Aufräumen: Produktarten, Erinnerungskanäle, Altlasten (24.12.26)
+
+- **Produktarten verwalten:** Die Buttons „+ Produktart hinzufügen" / „×" in den Einstellungen riefen Methoden auf, die es nicht gab (`addProductType`/`removeProductType` fehlten) — Klick warf einen TypeError. Beide Methoden sind jetzt in Drive- und Supabase-Edition ergänzt (Prompt → Trim → Duplikatprüfung → `saveInventorySettings()`), die Produktart ist damit auch im Produktformular auswählbar.
+- **E-Mail-Erinnerungen entfernt:** Der Kanal „✉️ E-Mail (bald)" war eine `disabled`-Checkbox ohne Funktion und ist raus (samt `reminderSettings.viaEmail` und der ungenutzten `.channel-option.disabled`-Regel). Genutzt wird WhatsApp plus die In-App-Erinnerungen.
+- **Google-OAuth-Reste gelöscht:** `app/oauth-callback.html` (Demo-Token-Tausch mit `setTimeout`), `docs/GOOGLE_OAUTH_SETUP.md` und `docs/OAUTH_BACKEND_TODO.md` sind entfernt; die toten Felder `googleCalendarConnected`/`googleCalendarId` werden nicht mehr in `firewoodflow_company` geschrieben. Kalender läuft über iCal-Export.
+- **Vue als Prod-Build:** `vue.global.js` → `vue.global.prod.js` (Drive Edition, Supabase-Edition, Login-Seite) — keine Dev-Konsolenwarnung mehr, kleineres Bundle auf dem Handy.
+- **Kleinigkeiten:** Titel-Tippfehler „FireWoddFlow" auf der Landing Page korrigiert, README-Featureliste auf den aktuellen Stand gebracht.
+- **E2E-Tests:** `app-drive/tests/test_product_types.py` (22 Checks: Defaults, Hinzufügen, Duplikat, leere Eingabe, Abbrechen, Reload-Persistenz, Auswahl im Produktformular, Entfernen, kein E-Mail-Platzhalter mehr, Produkt-Build, keine JS-Fehler). Ausführen: `~/tools/pool-scraper-venv/bin/python3 tests/test_product_types.py` (Server auf Port 8931 aus Repo-Root).
