@@ -212,6 +212,22 @@ createApp({
             pendingConvertReservationId: null,
             editingReservationId: null,
 
+            // Warteliste (Kundenwünsche für nicht vorrätige Ware)
+            waitlist: [],
+            showAddWaitlist: false,
+            editingWaitlistId: null,
+            waitlistFilter: 'offen',
+            newWaitlist: {
+                customerId: '',
+                customerName: '',
+                phone: '',
+                productId: '',
+                productName: '',
+                quantity: 1,
+                unit: 'RM',
+                note: ''
+            },
+
             // In-App-Erinnerungen (Reservierungen)
             currentTime: Date.now(),
             reminderTimer: null,
@@ -1192,6 +1208,30 @@ createApp({
             return this.reservations.find(r => r.id === this.pendingConvertReservationId) || null;
         },
 
+        // ===== Warteliste =====
+        openWaitlist() {
+            return this.waitlist
+                .filter(w => w.status === 'offen' || w.status === 'kontaktiert')
+                .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+        },
+
+        openWaitlistCount() {
+            return this.openWaitlist.length;
+        },
+
+        waitlistEntries() {
+            let list;
+            if (this.waitlistFilter === 'erledigt') list = this.waitlist.filter(w => w.status === 'erledigt');
+            else if (this.waitlistFilter === 'alle') list = [...this.waitlist];
+            else list = this.openWaitlist;
+            return list.sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+        },
+
+        detailWarteliste() {
+            if (!this.detailProduct) return [];
+            return this.openWaitlist.filter(w => w.productId && w.productId === this.detailProduct.id);
+        },
+
         reservationVerfuegbarText() {
             const p = this.products.find(pp => pp.id === this.newReservation.productId);
             if (!p) return '';
@@ -1842,6 +1882,11 @@ createApp({
             const savedReservations = localStorage.getItem('firewoodflow_reservations');
             if (savedReservations) {
                 this.reservations = JSON.parse(savedReservations).map(r => this.normalizeReservation(r));
+            }
+
+            const savedWaitlist = localStorage.getItem('firewoodflow_waitlist');
+            if (savedWaitlist) {
+                this.waitlist = JSON.parse(savedWaitlist).map(w => this.normalizeWaitlistEntry(w));
             }
 
             // Rueckwirkend fehlende Wareneinkaeufe erstellen
@@ -3957,6 +4002,194 @@ createApp({
         saveReservations() {
             localStorage.setItem('firewoodflow_reservations', JSON.stringify(this.reservations));
             scheduleDriveSync();
+        },
+
+        // ===== Warteliste =====
+        normalizeWaitlistEntry(w) {
+            return {
+                id: w.id || crypto.randomUUID(),
+                customerId: w.customerId || '',
+                customerName: w.customerName || '',
+                phone: w.phone || '',
+                productId: w.productId || '',
+                productName: w.productName || '',
+                quantity: parseFloat(w.quantity) || 0,
+                unit: w.unit || 'RM',
+                note: w.note || '',
+                status: w.status || 'offen',
+                createdAt: w.createdAt || new Date().toISOString(),
+                contactedAt: w.contactedAt || null,
+                doneAt: w.doneAt || null,
+                updatedAt: w.updatedAt || new Date().toISOString()
+            };
+        },
+
+        saveWaitlist() {
+            localStorage.setItem('firewoodflow_waitlist', JSON.stringify(this.waitlist));
+            scheduleDriveSync();
+        },
+
+        resetWaitlistForm() {
+            this.editingWaitlistId = null;
+            this.newWaitlist = {
+                customerId: '',
+                customerName: '',
+                phone: '',
+                productId: '',
+                productName: '',
+                quantity: 1,
+                unit: 'RM',
+                note: ''
+            };
+        },
+
+        openAddWaitlist() {
+            this.resetWaitlistForm();
+            this.showAddWaitlist = true;
+        },
+
+        openEditWaitlist(entry) {
+            const source = this.waitlist.find(w => w.id === entry?.id);
+            if (!source) return;
+            this.resetWaitlistForm();
+            this.editingWaitlistId = source.id;
+            this.newWaitlist = {
+                customerId: source.customerId || '',
+                customerName: source.customerName || '',
+                phone: source.phone || '',
+                productId: source.productId || '',
+                productName: source.productName || '',
+                quantity: source.quantity || 1,
+                unit: source.unit || 'RM',
+                note: source.note || ''
+            };
+            this.showAddWaitlist = true;
+        },
+
+        closeWaitlistModal() {
+            this.showAddWaitlist = false;
+            this.resetWaitlistForm();
+        },
+
+        onWaitlistCustomerChange() {
+            const customer = this.customers.find(c => c.id === this.newWaitlist.customerId);
+            if (customer) {
+                this.newWaitlist.customerName = customer.name || '';
+                this.newWaitlist.phone = customer.phone || '';
+            }
+        },
+
+        onWaitlistProductChange() {
+            const product = this.products.find(p => p.id === this.newWaitlist.productId);
+            if (product) {
+                this.newWaitlist.productName = product.name || '';
+                this.newWaitlist.unit = product.unit || 'RM';
+            }
+        },
+
+        saveWaitlistEntry() {
+            const name = (this.newWaitlist.customerName || '').trim();
+            const productName = (this.newWaitlist.productName || '').trim();
+            if (!name || !productName) {
+                alert('Bitte Kunde und gewünschtes Produkt angeben.');
+                return;
+            }
+            const now = new Date().toISOString();
+            const base = {
+                customerId: this.newWaitlist.customerId || '',
+                customerName: name,
+                phone: (this.newWaitlist.phone || '').trim(),
+                productId: this.newWaitlist.productId || '',
+                productName,
+                quantity: parseFloat(this.newWaitlist.quantity) || 0,
+                unit: this.newWaitlist.unit || 'RM',
+                note: (this.newWaitlist.note || '').trim(),
+                updatedAt: now
+            };
+            if (this.editingWaitlistId) {
+                const index = this.waitlist.findIndex(w => w.id === this.editingWaitlistId);
+                if (index !== -1) {
+                    const next = [...this.waitlist];
+                    next[index] = { ...next[index], ...base };
+                    this.waitlist = next;
+                }
+            } else {
+                this.waitlist = [...this.waitlist, {
+                    ...base,
+                    id: crypto.randomUUID(),
+                    status: 'offen',
+                    createdAt: now,
+                    contactedAt: null,
+                    doneAt: null
+                }];
+            }
+            this.saveWaitlist();
+            this.closeWaitlistModal();
+        },
+
+        markWaitlistContacted(entry) {
+            if (!entry || entry.status === 'erledigt') return;
+            const now = new Date().toISOString();
+            this.waitlist = this.waitlist.map(w => w.id === entry.id
+                ? { ...w, status: 'kontaktiert', contactedAt: w.contactedAt || now, updatedAt: now }
+                : w);
+            this.saveWaitlist();
+        },
+
+        markWaitlistDone(entry) {
+            if (!entry) return;
+            const now = new Date().toISOString();
+            this.waitlist = this.waitlist.map(w => w.id === entry.id
+                ? { ...w, status: 'erledigt', doneAt: now, updatedAt: now }
+                : w);
+            this.saveWaitlist();
+        },
+
+        reopenWaitlist(entry) {
+            if (!entry) return;
+            const now = new Date().toISOString();
+            this.waitlist = this.waitlist.map(w => w.id === entry.id
+                ? { ...w, status: 'offen', doneAt: null, updatedAt: now }
+                : w);
+            this.saveWaitlist();
+        },
+
+        removeWaitlistEntry(entry) {
+            if (!entry) return;
+            if (!confirm('Eintrag von "' + (entry.customerName || 'Unbekannt') + '" wirklich löschen?')) return;
+            this.waitlist = this.waitlist.filter(w => w.id !== entry.id);
+            this.saveWaitlist();
+        },
+
+        waitlistStatusLabel(status) {
+            if (status === 'kontaktiert') return 'Kontaktiert';
+            if (status === 'erledigt') return 'Erledigt';
+            return 'Offen';
+        },
+
+        phoneForDial(phone) {
+            let p = String(phone || '').replace(/[^0-9+]/g, '');
+            if (!p) return '';
+            if (!p.startsWith('+')) {
+                if (p.startsWith('0')) p = '+49' + p.substring(1);
+                else if (p.startsWith('49')) p = '+' + p;
+                else p = '+49' + p;
+            }
+            return p;
+        },
+
+        waitlistWhatsAppMessage(entry) {
+            if (!entry) return '';
+            const menge = entry.quantity ? `${entry.quantity} ${entry.unit}` : '';
+            const product = [entry.productName, menge].filter(Boolean).join(' · ');
+            return `Hallo ${entry.customerName || ''},\n\nSie stehen bei uns auf der Warteliste für ${product}. Wir haben wieder Ware da – passt es Ihnen, wenn wir liefern bzw. Sie sie abholen?\n\nMelden Sie sich einfach kurz.\n\nViele Grüße\n${this.companyName || ''}`.trim();
+        },
+
+        waitlistWhatsAppLink(entry) {
+            // wa.me erwartet die Nummer ohne führendes Plus
+            const phone = this.phoneForDial(entry?.phone).replace('+', '');
+            if (!phone) return '#';
+            return `https://wa.me/${phone}?text=${encodeURIComponent(this.waitlistWhatsAppMessage(entry))}`;
         },
 
         // Positionsliste einer Reservierung (inkl. Fallback für alte Einzel-Felder)

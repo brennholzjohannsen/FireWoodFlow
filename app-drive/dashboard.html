@@ -22,6 +22,7 @@
     
     <link rel="stylesheet" href="css/dashboard.css">
     <link rel="stylesheet" href="css/customer-insights.css">
+    <link rel="stylesheet" href="css/waitlist.css">
 </head>
 <body>
     <div id="app">
@@ -250,6 +251,10 @@
                         <a href="#" @click.prevent="currentView = 'orders'" class="nav-tile">
                             <span class="tile-icon">📦</span>
                             <span class="tile-label">Bestellungen</span>
+                        </a>
+                        <a href="#" @click.prevent="currentView = 'waitlist'" class="nav-tile">
+                            <span class="tile-icon">⏳</span>
+                            <span class="tile-label">Warteliste<span v-if="openWaitlistCount > 0" class="tile-badge">{{ openWaitlistCount }}</span></span>
                         </a>
                     </div>
                 </section>
@@ -1077,6 +1082,51 @@
             </section>
         </div>
 
+        <!-- WAITLIST VIEW -->
+        <div v-if="currentView === 'waitlist'" class="view-waitlist">
+            <header class="page-header">
+                <h1>⏳ Warteliste</h1>
+                <p class="subtitle">Kundenwünsche für nicht vorrätige Ware</p>
+            </header>
+
+            <div class="toolbar">
+                <select v-model="waitlistFilter" class="filter-select">
+                    <option value="offen">Offen</option>
+                    <option value="erledigt">Erledigt</option>
+                    <option value="alle">Alle</option>
+                </select>
+                <button @click="openAddWaitlist()" class="btn-add">
+                    <span>➕</span> Neuer Eintrag
+                </button>
+            </div>
+
+            <div v-if="waitlistEntries.length === 0" class="empty-state">
+                <p>{{ waitlistFilter === 'offen' ? 'Niemand wartet gerade auf Ware.' : 'Keine Einträge vorhanden.' }}</p>
+            </div>
+            <div v-else class="waitlist-rows">
+                <div v-for="w in waitlistEntries" :key="w.id" class="reservation-row waitlist-row">
+                    <div class="reservation-info">
+                        <span class="reservation-customer">
+                            {{ w.customerName || 'Ohne Namen' }}
+                            <span class="reservation-status-chip" :class="'waitlist-chip-' + w.status">{{ waitlistStatusLabel(w.status) }}</span>
+                        </span>
+                        <span class="reservation-product">{{ w.quantity }} {{ w.unit }} · {{ w.productName }}<template v-if="w.phone"> · {{ w.phone }}</template></span>
+                        <span v-if="w.note" class="reservation-product">📝 {{ w.note }}</span>
+                        <span class="reservation-product">seit {{ formatDate(w.createdAt) }}<template v-if="w.contactedAt"> · kontaktiert {{ formatDate(w.contactedAt) }}</template></span>
+                    </div>
+                    <div class="reservation-actions">
+                        <a v-if="w.phone" :href="'tel:' + phoneForDial(w.phone)" class="btn-mini btn-waitlist-call" @click="markWaitlistContacted(w)">📞 Anrufen</a>
+                        <a v-if="w.phone" :href="waitlistWhatsAppLink(w)" target="_blank" rel="noopener noreferrer" class="btn-mini btn-waitlist-wa" @click="markWaitlistContacted(w)">📱 WhatsApp</a>
+                        <button class="btn-mini btn-reserve-edit" @click="openEditWaitlist(w)" title="Eintrag bearbeiten">✏️</button>
+                        <button v-if="w.status !== 'erledigt'" class="btn-mini btn-reserve-convert" @click="markWaitlistDone(w)" title="Eintrag als erledigt markieren">✓ Erledigt</button>
+                        <button v-else class="btn-mini btn-reserve-edit" @click="reopenWaitlist(w)" title="Wieder öffnen">↺ Öffnen</button>
+                        <button class="btn-mini btn-reserve-release" @click="removeWaitlistEntry(w)" title="Eintrag löschen">✕</button>
+                    </div>
+                </div>
+            </div>
+            <p class="field-hint">Einträge werden lokal gespeichert und wie alle anderen Daten über Google Drive synchronisiert.</p>
+        </div>
+
         <div v-if="currentView === 'settings'" class="view-settings">
             <header class="page-header">
                 <h1>Einstellungen</h1>
@@ -1344,6 +1394,72 @@
             </div>
 
         </main>
+
+        <!-- Waitlist Modal -->
+        <div class="modal-overlay" v-if="showAddWaitlist" @click="closeWaitlistModal">
+            <div class="modal-content" @click.stop>
+                <button class="modal-close" @click="closeWaitlistModal">&times;</button>
+                <h2>{{ editingWaitlistId ? 'Wartelisten-Eintrag bearbeiten' : 'Neuer Wartelisten-Eintrag' }}</h2>
+
+                <form @submit.prevent="saveWaitlistEntry">
+                    <div class="form-group">
+                        <label>Bestehender Kunde (optional)</label>
+                        <select id="waitlistCustomer" v-model="newWaitlist.customerId" @change="onWaitlistCustomerChange" class="select-input">
+                            <option value="">— Kein Kunde ausgewählt —</option>
+                            <option v-for="c in customers" :key="c.id" :value="c.id">{{ c.name }}</option>
+                        </select>
+                        <p class="field-hint">Übernimmt Name und Telefonnummer des Kunden</p>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Name *</label>
+                            <input id="waitlistName" type="text" v-model="newWaitlist.customerName" required placeholder="Vorname Nachname">
+                        </div>
+                        <div class="form-group">
+                            <label>Telefon</label>
+                            <input id="waitlistPhone" type="tel" v-model="newWaitlist.phone" placeholder="+49 ...">
+                            <p class="field-hint">Für Anruf und WhatsApp</p>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Vorhandenes Produkt (optional)</label>
+                        <select id="waitlistProduct" v-model="newWaitlist.productId" @change="onWaitlistProductChange" class="select-input">
+                            <option value="">— Kein Produktbezug —</option>
+                            <option v-for="p in products" :key="p.id" :value="p.id">{{ p.name }}<template v-if="p.logLength"> ({{ p.logLength }} cm)</template></option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Gewünschte Ware *</label>
+                        <input id="waitlistProductName" type="text" v-model="newWaitlist.productName" required placeholder="z. B. Buche 33 cm ofentrocken">
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Menge</label>
+                            <input id="waitlistQuantity" type="number" step="0.1" min="0" v-model.number="newWaitlist.quantity">
+                        </div>
+                        <div class="form-group">
+                            <label>Einheit</label>
+                            <select id="waitlistUnit" v-model="newWaitlist.unit" class="select-input">
+                                <option value="RM">RM</option>
+                                <option value="FM">FM</option>
+                                <option value="SRM">SRM</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Notiz</label>
+                        <textarea id="waitlistNote" v-model="newWaitlist.note" rows="2" placeholder="z. B. Abholung, möchte angerufen werden..."></textarea>
+                    </div>
+
+                    <button type="submit" class="btn-submit">{{ editingWaitlistId ? 'Änderungen speichern' : 'Eintrag speichern' }}</button>
+                </form>
+            </div>
+        </div>
 
         <!-- Add Product Modal -->
         <div class="modal-overlay" v-if="showAddProduct" @click="showAddProduct = false">
@@ -1799,6 +1915,24 @@
                         </div>
                     </div>
                     <button @click="openAddReservation(detailProduct)" class="btn-reserve">🔒 Produkt reservieren</button>
+                </div>
+
+                <!-- Warteliste für dieses Produkt -->
+                <div class="detail-section" v-if="detailWarteliste.length > 0">
+                    <h3 class="detail-section-title">⏳ Warteliste ({{ detailWarteliste.length }})</h3>
+                    <div class="reservation-rows">
+                        <div v-for="w in detailWarteliste" :key="w.id" class="reservation-row">
+                            <div class="reservation-info">
+                                <span class="reservation-customer">{{ w.customerName }} <span class="reservation-status-chip" :class="'waitlist-chip-' + w.status">{{ waitlistStatusLabel(w.status) }}</span></span>
+                                <span class="reservation-product">{{ w.quantity }} {{ w.unit }}<template v-if="w.note"> · {{ w.note }}</template></span>
+                            </div>
+                            <div class="reservation-actions">
+                                <a v-if="w.phone" :href="'tel:' + phoneForDial(w.phone)" class="btn-mini btn-waitlist-call" @click="markWaitlistContacted(w)">📞</a>
+                                <a v-if="w.phone" :href="waitlistWhatsAppLink(w)" target="_blank" rel="noopener noreferrer" class="btn-mini btn-waitlist-wa" @click="markWaitlistContacted(w)">📱</a>
+                                <button v-if="w.status !== 'erledigt'" class="btn-mini btn-reserve-convert" @click="markWaitlistDone(w)">✓</button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Verkaufspreise je Scheitlänge -->

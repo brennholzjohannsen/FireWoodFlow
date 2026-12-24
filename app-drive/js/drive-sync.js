@@ -29,6 +29,7 @@ const DRIVE_SYNC_KEYS = [
     'firewoodflow_orders',
     'firewoodflow_expenses',
     'firewoodflow_reservations',
+    'firewoodflow_waitlist',
     'firewoodflow_company',
     'firewoodflow_company_settings',
     'firewoodflow_inventory_settings'

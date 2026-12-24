@@ -1,0 +1,84 @@
+/* ===== Warteliste ===== */
+
+.waitlist-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.btn-mini.btn-waitlist-call,
+.btn-mini.btn-waitlist-wa {
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.btn-waitlist-call {
+    background: var(--white);
+    border: 1px solid var(--border-color);
+    color: var(--text-dark);
+}
+
+.btn-waitlist-call:hover {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+}
+
+.btn-waitlist-wa {
+    background: #DCFCE7;
+    border: 1px solid #86EFAC;
+    color: #166534;
+}
+
+.btn-waitlist-wa:hover {
+    background: #BBF7D0;
+}
+
+.waitlist-chip-offen {
+    background: #FEF3C7;
+    color: #92400E;
+}
+
+.waitlist-chip-kontaktiert {
+    background: #DBEAFE;
+    color: #1E40AF;
+}
+
+.waitlist-chip-erledigt {
+    background: #DCFCE7;
+    color: #166534;
+}
+
+.tile-badge {
+    display: inline-block;
+    min-width: 18px;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--primary-color);
+    color: #fff;
+    font-size: 0.78em;
+    font-weight: 700;
+    text-align: center;
+    line-height: 1.4;
+}
+
+@media (max-width: 768px) {
+    .waitlist-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .waitlist-row .reservation-actions {
+        justify-content: flex-end;
+    }
+
+    .waitlist-row .btn-mini,
+    .waitlist-row a.btn-mini {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+}

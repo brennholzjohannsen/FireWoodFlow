@@ -294,3 +294,17 @@ Der Firmenname aus den Einstellungen landet über den Platzhalter `{company_name
 - **Vue als Prod-Build:** `vue.global.js` → `vue.global.prod.js` (Drive Edition, Supabase-Edition, Login-Seite) — keine Dev-Konsolenwarnung mehr, kleineres Bundle auf dem Handy.
 - **Kleinigkeiten:** Titel-Tippfehler „FireWoddFlow" auf der Landing Page korrigiert, README-Featureliste auf den aktuellen Stand gebracht.
 - **E2E-Tests:** `app-drive/tests/test_product_types.py` (22 Checks: Defaults, Hinzufügen, Duplikat, leere Eingabe, Abbrechen, Reload-Persistenz, Auswahl im Produktformular, Entfernen, kein E-Mail-Platzhalter mehr, Produkt-Build, keine JS-Fehler). Ausführen: `~/tools/pool-scraper-venv/bin/python3 tests/test_product_types.py` (Server auf Port 8931 aus Repo-Root).
+
+
+---
+
+## Warteliste (24.12.26)
+
+Kundenwünsche für nicht vorrätige Ware lassen sich jetzt festhalten, statt sie auf einem Zettel zu sammeln:
+
+- **Eigener Bereich:** Kachel „⏳ Warteliste" auf der Übersicht (mit Zähler-Badge für offene Einträge); das Kachelraster „Bereiche" ist dafür auf 2×2 (mobil) bzw. 4 Spalten (Desktop) umgestellt.
+- **Eintrag:** Kunde (bestehend auswählen oder frei eintragen) mit Telefon, gewünschte Ware (Freitext oder Verknüpfung mit einem Produkt), Menge + Einheit (RM/FM/SRM), Notiz. Ältester Wunsch steht oben.
+- **Arbeiten mit der Liste:** Direktaktionen je Eintrag — 📞 Anrufen (`tel:`) und 📱 WhatsApp (`wa.me` mit vorformulierter Nachricht) setzen den Status automatisch auf „Kontaktiert", ✓ Erledigt / ↺ Öffnen, ✏️ Bearbeiten, ✕ Löschen (mit Rückfrage). Filter Offen / Erledigt / Alle.
+- **Produktdetail:** Ist ein Eintrag mit einem Produkt verknüpft, zeigt das Produktdetail den Abschnitt „⏳ Warteliste (n)" mit den wartenden Kunden und denselben Direktaktionen.
+- **Persistenz/Sync:** Eigene Datendatei `firewoodflow_waitlist` (localStorage), Teil des Google-Drive-Snapshots (`drive-sync.js`).
+- **E2E-Tests:** `app-drive/tests/test_waitlist.py` (55 Checks: Anlegen mit Kunden-/Produktvorbelegung, Freitext, Sortierung, tel:/wa.me-Links, Kontaktiert-Status, Badge, Reload-Persistenz, Filter, Erledigt/Öffnen, Bearbeiten, Produktdetail, Löschen, Mobil-Overflow bei 390/320 px). Ausführen: `~/tools/pool-scraper-venv/bin/python3 tests/test_waitlist.py`.
